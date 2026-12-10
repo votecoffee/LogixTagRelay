@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 
 namespace LogixTagRelay;
@@ -32,6 +33,11 @@ public enum SessionKind
 /// <param name="NotificationsDelivered">Whether all configured handled and ACK/NACK writes completed.</param>
 /// <param name="Error">Failure details, or null on success.</param>
 public sealed record TriggerStatus(int Request, bool Succeeded, bool NotificationsDelivered, string? Error);
+/// <summary>Data acquisition status for a mapped PLC field.</summary>
+/// <param name="LastAttempt">Timestamp of the last reported acquisition attempt.</param>
+/// <param name="LastSuccessfulRead">Timestamp of the last usable PLC observation, if any.</param>
+/// <param name="ReadError">Latest acquisition error, or null after a successful read.</param>
+public sealed record TagReadStatus(DateTimeOffset LastAttempt, DateTimeOffset? LastSuccessfulRead, string? ReadError);
 /// <summary>Immutable channel diagnostics. Data age is recomputed when Snapshot is queried.</summary>
 /// <param name="State">Current lifecycle state.</param>
 /// <param name="SuccessfulUpdates">Completed data cycles; held-trigger polls do not count as new data updates.</param>
@@ -77,6 +83,8 @@ public sealed record SessionSnapshot(SessionState State, long SuccessfulUpdates,
     public SessionState? HeartbeatState { get; init; }
     /// <summary>Most recent fault in the separate explicit heartbeat channel.</summary>
     public PlcFault? HeartbeatFailure { get; init; }
+    /// <summary>Acquisition status by tag path. A missing entry means no result has been reported.</summary>
+    public IReadOnlyDictionary<string, TagReadStatus> TagReads { get; init; } = ReadOnlyDictionary<string, TagReadStatus>.Empty;
 }
 
 /// <summary>Thread-safe observable diagnostics. Subscriber exceptions are isolated; handlers run on the updating thread.</summary>
@@ -107,6 +115,32 @@ public sealed class SessionDiagnostics : INotifyPropertyChanged
     internal void SetState(SessionState value) => Update(s => s with { State = value });
     internal void BeginAttempt() { lastReported = null; Update(s => s with { State = SessionState.Connecting, NextRetryAt = null }); }
     internal void Contact() => Update(s => s with { LastCommunication = DateTimeOffset.UtcNow });
+    internal void TagReadsCompleted(IReadOnlyList<FieldMap> fields, DateTimeOffset time) =>
+        Update(s => WithTagReads(s, fields, time, null, null));
+
+    internal void TagReadFailed(IReadOnlyList<FieldMap> fields, Exception error, string? path = null)
+    {
+        var time = DateTimeOffset.UtcNow;
+        Update(s => WithTagReads(s, fields, time, error.Message, path));
+    }
+
+    private static SessionSnapshot WithTagReads(SessionSnapshot snapshot, IReadOnlyList<FieldMap> fields,
+        DateTimeOffset time, string? error, string? path)
+    {
+        bool Matches(FieldMap field) => path is null || field.Path.Equals(path, StringComparison.OrdinalIgnoreCase) ||
+            field.Path.StartsWith(path + ".", StringComparison.OrdinalIgnoreCase) ||
+            field.Path.StartsWith(path + "[", StringComparison.OrdinalIgnoreCase);
+        // An unidentified batch fault has no reported success for any member.
+        if (path is not null && !fields.Any(Matches)) path = null;
+        var reads = new Dictionary<string, TagReadStatus>(snapshot.TagReads, StringComparer.OrdinalIgnoreCase);
+        foreach (var field in fields)
+        {
+            if (!Matches(field)) continue;
+            reads[field.Path] = new(time, error is null ? time : reads.GetValueOrDefault(field.Path)?.LastSuccessfulRead, error);
+        }
+        return snapshot with { TagReads = new ReadOnlyDictionary<string, TagReadStatus>(reads) };
+    }
+
     internal void Success(TimeSpan duration, int deadlineMs) => Update(s => s with
     {
         State = SessionState.Running, SuccessfulUpdates = s.SuccessfulUpdates + 1,

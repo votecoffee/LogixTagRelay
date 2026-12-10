@@ -73,6 +73,7 @@ public sealed class ImplicitContractSession : IRelaySession
             while (!cancellationToken.IsCancellationRequested)
             {
                 Diagnostics.BeginAttempt(); var codec = new ImplicitImage(configuration, Model);
+                bool acquiring = false;
                 try
                 {
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); timeout.CancelAfter(recovery.ConnectionTimeoutMs);
@@ -88,6 +89,7 @@ public sealed class ImplicitContractSession : IRelaySession
                     do
                     {
                         long cycle = schedule.Begin();
+                        acquiring = true;
                         byte[]? incoming;
                         try { incoming = await transport.ExchangeAsync(outgoing, cancellationToken).ConfigureAwait(false); }
                         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -97,9 +99,12 @@ public sealed class ImplicitContractSession : IRelaySession
                         {
                             Diagnostics.Contact();
                             // Initial zero transport buffers do not constitute PLC snapshots.
-                            if (incoming.Any(b => b != 0) && codec.ReceivePlcToApp(incoming, DateTimeOffset.UtcNow))
+                            var observedAt = DateTimeOffset.UtcNow;
+                            if (incoming.Any(b => b != 0) && codec.ReceivePlcToApp(incoming, observedAt))
                             {
                                 received = true; attempt = 0; lastFresh = Stopwatch.GetTimestamp();
+                                acquiring = false;
+                                Diagnostics.TagReadsCompleted(configuration.Fields, observedAt);
                                 Diagnostics.Success(Stopwatch.GetElapsedTime(cycle), interval);
                                 outgoing = codec.BuildAppToPlc(Volatile.Read(ref suspended) == 0);
                             }
@@ -114,6 +119,7 @@ public sealed class ImplicitContractSession : IRelaySession
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
                 catch (Exception error)
                 {
+                    if (acquiring) Diagnostics.TagReadFailed(configuration.Fields, error);
                     Diagnostics.Failure(error); foreach (var variable in Model.Variables) variable.MarkBad();
                     if (!recovery.Retry(error, ++attempt)) { Diagnostics.SetState(SessionState.Faulted); throw; }
                     if (recovery.PendingWrites == PendingWritePolicy.Suspend) Volatile.Write(ref suspended, 1);

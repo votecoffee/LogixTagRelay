@@ -1,1 +1,11 @@
 #nullable enable
+LogixTagRelay.SessionSnapshot.TagReads.get -> System.Collections.Generic.IReadOnlyDictionary<string!, LogixTagRelay.TagReadStatus!>!
+LogixTagRelay.SessionSnapshot.TagReads.init -> void
+LogixTagRelay.TagReadStatus
+LogixTagRelay.TagReadStatus.LastAttempt.get -> System.DateTimeOffset
+LogixTagRelay.TagReadStatus.LastAttempt.init -> void
+LogixTagRelay.TagReadStatus.LastSuccessfulRead.get -> System.DateTimeOffset?
+LogixTagRelay.TagReadStatus.LastSuccessfulRead.init -> void
+LogixTagRelay.TagReadStatus.ReadError.get -> string?
+LogixTagRelay.TagReadStatus.ReadError.init -> void
+LogixTagRelay.TagReadStatus.TagReadStatus(System.DateTimeOffset LastAttempt, System.DateTimeOffset? LastSuccessfulRead, string? ReadError) -> void

@@ -97,6 +97,24 @@ Check(!command.Dirty && Equals(transport.Values[command.Map.Path], 100f), "next 
 command.Value = 101f; transport.FailWrites = true;
 try { await session.SynchronizeOnceAsync(); throw new Exception("Expected write failure"); }
 catch (IOException) { Check(command.Dirty && command.Quality == Quality.Bad, "failed explicit write remains dirty and faults the cycle"); }
+var beforeReadError = session.Diagnostics.Snapshot.TagReads;
+Check(beforeReadError[command.Map.Path].ReadError is null, "write faults do not invalidate recorded PLC reads");
+transport.FailWrites = false;
+transport.FailReadPaths.Add(statusSpeed.Map.Path);
+try { await session.SynchronizeOnceAsync(); throw new Exception("Expected an addressed read failure."); }
+catch (IOException)
+{
+    var failedReads = session.Diagnostics.Snapshot.TagReads;
+    Check(failedReads[statusSpeed.Map.Path].ReadError is not null &&
+        failedReads[statusSpeed.Map.Path].LastSuccessfulRead == beforeReadError[statusSpeed.Map.Path].LastSuccessfulRead &&
+        failedReads[command.Map.Path] == beforeReadError[command.Map.Path] &&
+        beforeReadError[statusSpeed.Map.Path].ReadError is null,
+        "addressed read error preserves last good acquisition and previous immutable snapshots");
+}
+transport.FailReadPaths.Clear();
+await session.SynchronizeOnceAsync();
+Check(session.Diagnostics.Snapshot.TagReads[statusSpeed.Map.Path].ReadError is null,
+    "successful read clears the tag acquisition error");
 
 transport.FailWrites = false;
 var triggeredConfig = bundle.Configuration with { Explicit = new(100, "RequestSequence", 2, "AckSequence") };
@@ -320,8 +338,10 @@ sealed class FakeTransport : IExplicitTransport
     public Action? OnAcknowledged { get; set; }
     public bool FailWrites { get; set; }
     public HashSet<string> FailPaths { get; } = [];
+    public HashSet<string> FailReadPaths { get; } = [];
     public List<(string Path, object Value)> Writes { get; } = [];
-    public ValueTask<object> ReadAsync(string path, PlcType type, CancellationToken cancellationToken) => ValueTask.FromResult(Values[path]);
+    public ValueTask<object> ReadAsync(string path, PlcType type, CancellationToken cancellationToken) =>
+        FailReadPaths.Contains(path) ? ValueTask.FromException<object>(new IOException("Injected read failure")) : ValueTask.FromResult(Values[path]);
     public ValueTask WriteAsync(string path, PlcType type, object value, CancellationToken cancellationToken)
     {
         if (FailWrites || FailPaths.Contains(path)) throw new IOException("Injected failure");

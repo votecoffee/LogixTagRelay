@@ -15,7 +15,20 @@ using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
 await using var emulator = await EmulatorClient.ConnectAsync(config, cancellationToken: cancel.Token);
 Console.WriteLine($"{mode}: requested {target}. Run motion.js in the emulator GUI; Ctrl+C stops this client.");
-Task syncing = mode == "explicit" ? new ExplicitSession(config, tags, emulator).RunAsync(cancel.Token) : emulator.RunImplicitAsync(tags, cancel.Token);
+SessionDiagnostics diagnostics;
+Task syncing;
+if (mode == "explicit")
+{
+    var session = new ExplicitSession(config, tags, emulator);
+    diagnostics = session.Diagnostics;
+    syncing = session.RunAsync(cancel.Token);
+}
+else
+{
+    var session = emulator.CreateImplicitSession(tags);
+    diagnostics = session.Diagnostics;
+    syncing = session.RunAsync(cancel.Token);
+}
 bool reached = false;
 try
 {
@@ -24,6 +37,8 @@ try
         float actual = tags.Tag_Motion_002EActualPosition.Value;
         bool inPosition = tags.Tag_Motion_002EInPosition.Value;
         Console.WriteLine($"Command={target:R}, Actual={actual:R}, InPosition={inPosition}, Dirty={tags.Tag_Motion_002ECommandPosition.Dirty}");
+        if (diagnostics.Snapshot.TagReads.TryGetValue("Motion.ActualPosition", out var read))
+            Console.WriteLine($"  ActualPosition read={read.LastSuccessfulRead:O} quality={tags.Tag_Motion_002EActualPosition.Quality} error={read.ReadError ?? "none"}");
         if (!tags.Tag_Motion_002ECommandPosition.Dirty && inPosition && Math.Abs(actual - target) <= 0.01f) { reached = true; break; }
         await Task.Delay(250, cancel.Token);
     }

@@ -98,6 +98,14 @@ The snapshot reports state, successful data updates, failures, recovery attempts
 last communication, last successful update/data age, last/maximum cycle duration,
 missed duration deadlines, last error, suspended writes and the last trigger result.
 Polling a held trigger updates communication time without claiming a new data update.
+Use `Snapshot.TagReads` to show the latest acquisition attempt, last successful
+read and read error for a mapped path. A timestamp advances on unchanged
+successful reads. Duplicate implicit frames and held-trigger polls leave tag
+timestamps alone. A failed batch supplies no new values. An addressed read
+fault identifies the affected tag or UDT group when the transport reports it.
+An unaddressed batch or image fault records the error for all mapped fields.
+The last successful timestamp survives failures and write acknowledgements.
+Use the session state and timestamp age when displaying freshness.
 Callbacks run on the updating thread and subscriber failures are isolated. Marshal UI
 work to the UI dispatcher. Deadline counts describe observed software cycle duration;
 they are not a real-time or network-jitter guarantee.

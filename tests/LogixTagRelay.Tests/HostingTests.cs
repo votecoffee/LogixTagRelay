@@ -55,6 +55,11 @@ static class HostingTests
         int implicitAttempts = 0;
         var recovering = new ImplicitContractSession(implicitConfig, implicitModel,
             _ => ValueTask.FromResult<IImplicitTransport>(new FaultImplicit(plc, implicitMemory, Interlocked.Increment(ref implicitAttempts) == 1)), retry);
+        TagReadStatus? interruptedRead = null;
+        recovering.Diagnostics.Changed += (_, state) =>
+        {
+            if (state.TagReads.TryGetValue("Shared", out var read) && read.ReadError is not null) interruptedRead = read;
+        };
         using (var stop = new CancellationTokenSource())
         {
             var run = recovering.RunAsync(stop.Token);
@@ -63,7 +68,24 @@ static class HostingTests
                 "implicit recovery rejects uncertain command replay and preserves independent PLC changes");
             recovering.ResumeWrites(); await Until(() => !shared.Dirty && (int)implicitMemory.Read("Shared") == 55);
             check(implicitAttempts >= 2 && recovering.Diagnostics.Snapshot.Failures == 1, "implicit recovery creates a fresh transport and resumes after a matching new baseline [bench:implicit-reconnect]");
+            check(interruptedRead?.LastSuccessfulRead is not null && recovering.Diagnostics.Snapshot.TagReads["Shared"].ReadError is null,
+                "implicit disconnect retains last read time and a fresh baseline clears the tag read error");
             stop.Cancel(); await run;
+        }
+        var stalled = new ImplicitContractSession(implicitConfig, new TestModel(implicitConfig),
+            _ => ValueTask.FromResult<IImplicitTransport>(new RepeatedImplicit(plc)),
+            retry with { AutoReconnect = false, StaleTimeoutMs = 40 });
+        using (var stop = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
+        {
+            try { await stalled.RunAsync(stop.Token); throw new Exception("Expected a stale image failure."); }
+            catch (IOException)
+            {
+                var snapshot = stalled.Diagnostics.Snapshot;
+                var read = snapshot.TagReads["Shared"];
+                check(snapshot.SuccessfulUpdates == 1 && read.ReadError is not null &&
+                    read.LastSuccessfulRead is { } fresh && read.LastAttempt > fresh,
+                    "duplicate implicit images leave acquisition time unchanged before the stale timeout");
+            }
         }
         var codec = new ImplicitImage(implicitConfig, new TestModel(implicitConfig)); var old = plc.Output(); var request = codec.BeginResynchronization();
         check(!codec.ReceivePlcToApp(old, DateTimeOffset.UtcNow), "resynchronization rejects pre-recovery PLC snapshots");
@@ -150,6 +172,13 @@ static class HostingTests
             if (fail && ++exchanges == 2) { memory.Set("Shared", 66); throw new IOException("ACK lost after PLC applied the command"); }
             return ValueTask.FromResult<byte[]?>(result);
         }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+    private sealed class RepeatedImplicit(ImplicitPlc plc) : IImplicitTransport
+    {
+        private byte[]? first;
+        public ValueTask<byte[]?> ExchangeAsync(byte[] image, CancellationToken ct) =>
+            ValueTask.FromResult<byte[]?>(first ??= plc.Exchange(image));
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

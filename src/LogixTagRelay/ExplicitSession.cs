@@ -86,6 +86,8 @@ public sealed class ExplicitSession
     private async Task SynchronizeCoreAsync(CancellationToken cancellationToken)
     {
         long started = Stopwatch.GetTimestamp();
+        bool acquiring = true;
+        string? acquisitionPath = null;
         try
         {
             // Stage ALL reads before publishing them. No multi-tag PLC atomicity is implied.
@@ -99,11 +101,18 @@ public sealed class ExplicitSession
             for (int i = 0; i < variables.Count; i++)
             {
                 var variable = variables[i]; var value = values[i];
+                acquisitionPath = variable.Map.Path;
                 PlcTypes.Encode(variable.Map, value, new byte[variable.Map.WireBytes]);
                 reads.Add((variable, value));
             }
             var time = DateTimeOffset.UtcNow;
-            foreach (var (variable, value) in reads) variable.Observe(value, time);
+            foreach (var (variable, value) in reads)
+            {
+                acquisitionPath = variable.Map.Path;
+                variable.Observe(value, time);
+            }
+            acquiring = false;
+            Diagnostics.TagReadsCompleted(config.Fields, time);
             foreach (var variable in variables.Where(v => v.Map.CanWrite && WritesEnabled && !v.Map.Path.Equals(config.Heartbeat?.Tag, StringComparison.OrdinalIgnoreCase)))
             {
                 var captured = variable.CaptureForMerge();
@@ -121,7 +130,11 @@ public sealed class ExplicitSession
         }
         catch (Exception error)
         {
-            if (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested) Diagnostics.Failure(error);
+            if (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                if (acquiring) Diagnostics.TagReadFailed(config.Fields, error, acquisitionPath ?? (error as PlcCommunicationException)?.TagPath);
+                Diagnostics.Failure(error);
+            }
             foreach (var variable in variables) variable.MarkBad();
             throw;
         }
