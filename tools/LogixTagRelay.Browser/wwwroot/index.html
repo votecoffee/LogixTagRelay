@@ -116,6 +116,20 @@
           </div>
           <div id="catalog" class="catalog"></div>
         </section>
+        <details class="card" id="verification">
+          <summary>Verify contract against PLC</summary>
+          <p>Read live tag metadata using the PLC address and CIP route above. Add a known-good layout file to compare native UDT offsets.</p>
+          <label>Known-good layout JSON (optional) <input id="verification-baseline" type="file" accept=".json"></label>
+          <div class="actions">
+            <button id="verify-contract" type="button" class="secondary">Verify contract against PLC</button>
+            <button id="verification-download" type="button" class="secondary" hidden>Download verification report</button>
+            <button id="verification-layout" type="button" class="secondary" hidden>Download observed layout</button>
+          </div>
+          <div id="verification-result" hidden>
+            <p id="verification-summary" role="status"></p>
+            <ul id="verification-findings"></ul>
+          </div>
+        </details>
         <section id="explicit-settings" class="card" hidden aria-labelledby="explicit-settings-title">
           <h3 id="explicit-settings-title">4. Configure explicit updates</h3>
           <p>Use interval updates or trigger the group when a DINT tag changes to a nonzero value. Explicit updates address tags by name.</p>

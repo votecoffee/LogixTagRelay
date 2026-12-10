@@ -174,6 +174,9 @@ function editContract(includeImplicit, entry) {
   };
   for (const [id, value] of Object.entries(values)) $(id).value = value;
   $('file').value = $('module-file').value = '';
+  $('verification-baseline').value = '';
+  $('verification').open = false;
+  clearVerification();
   $('editor-title').textContent = `${entry ? 'Edit' : 'New'} ${kind.toLowerCase()} contract`;
   $('editor-description').textContent = includeImplicit
     ? 'Select the fields and set up the PLC’s cyclic I/O connection.'
@@ -220,6 +223,7 @@ function showCatalog() {
 }
 
 function loadCatalog(catalog, label) {
+  clearVerification();
   const paths = new Set();
   function add(node) {
     if (supported(node)) paths.add(node.path);
@@ -445,7 +449,9 @@ $('back').onclick = $('back-bottom').onclick = () => {
   status('Returned to contracts.');
 };
 $('editor-actions').oninput = event => {
-  if (!['filter', 'catalog-source'].includes(event.target.id)) draft.dirty = true;
+  if (['filter', 'catalog-source'].includes(event.target.id)) return;
+  clearVerification();
+  if (event.target.id !== 'verification-baseline') draft.dirty = true;
 };
 $('catalog-source').onchange = showCatalogSource;
 $('trigger-tag').addEventListener('input', showTriggerSettings);
@@ -464,6 +470,44 @@ $('online').onclick = () => action('Reading the online catalog…', async () => 
   if (!gateway) throw new Error('Enter the PLC address first.');
   const catalog = await (await post('/api/online', { gateway, route: $('route').value.trim() })).json();
   return loadCatalog(catalog, 'Online catalog');
+});
+function clearVerification() {
+  if (draft) draft.verification = undefined;
+  $('verification-result').hidden = true;
+  $('verification-download').hidden = true;
+  $('verification-layout').hidden = true;
+}
+
+$('verify-contract').onclick = () => action('Reading PLC metadata…', async () => {
+  clearVerification();
+  const project = projectSettings();
+  if (!project.gateway) throw new Error('Enter the PLC address first.');
+  const file = $('verification-baseline').files[0];
+  const baseline = file ? JSON.parse(await file.text()) : null;
+  const result = await (await post('/api/verify-contract', { project, baseline })).json();
+  draft.verification = result;
+  const mismatches = result.findings.filter(finding => !finding.unverified).length;
+  const unverified = result.findings.length - mismatches;
+  const summary = `Checked ${result.pathsChecked} mapped paths and controls. ${mismatches} mismatches, ${unverified} unverified checks.`;
+  const list = $('verification-findings');
+  list.replaceChildren(...result.findings.slice(0, 100).map(finding => element('li',
+    `${finding.unverified ? 'Unverified' : 'Mismatch'} · ${finding.path} · ${finding.check} · expected ${finding.expected} · observed ${finding.observed}`)));
+  if (result.findings.length > 100) list.append(element('li', 'Download the report for all findings.'));
+  $('verification-summary').textContent = summary;
+  $('verification-result').hidden = false;
+  $('verification-download').hidden = false;
+  $('verification-layout').hidden = !result.baseline;
+  return summary;
+});
+
+$('verification-download').onclick = () => action('Preparing verification report…', () => {
+  download(new Blob([JSON.stringify(draft.verification, null, 2)], { type: 'application/json' }), 'LogixTagRelay.verification.json');
+  return 'Verification report download started.';
+});
+
+$('verification-layout').onclick = () => action('Preparing observed layout…', () => {
+  download(new Blob([JSON.stringify(draft.verification.baseline, null, 2)], { type: 'application/json' }), 'LogixTagRelay.layout.json');
+  return 'Observed layout download started.';
 });
 $('load-module').onclick = () => action('Inspecting module L5X…', async () => {
   const file = $('module-file').files[0];

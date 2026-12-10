@@ -82,6 +82,9 @@ dotnet run --project tools/LogixTagRelay.Browser -c Release
 Open <http://127.0.0.1:5274>, add a contract and load an L5X export. Select tags,
 entire UDTs or array elements and choose their access mode.
 
+Use [Verify contract against PLC](docs/CONTRACT_PROJECTS.md#verify-against-the-plc)
+to compare the selection with live metadata and a saved native layout baseline.
+
 | Mode | PLC updates | App edits |
 | --- | --- | --- |
 | `PlcToApp` | Refresh `Value` | Setter is read-only |
@@ -245,7 +248,7 @@ dotnet run --project samples/TypesAndEventsDemo -c Release -- --implicit
 
 ## Contributing
 
-Thanks to Sergio Gallegos and the [rust-ethernet-ip contributors](https://github.com/sergiogallegos/rust-ethernet-ip) for the hardware compatibility matrix and verification workflows that informed our bench manifest and repository skills.
+Thanks to Sergio Gallegos and the [rust-ethernet-ip contributors](https://github.com/sergiogallegos/rust-ethernet-ip) for the hardware compatibility matrix and verification workflows that informed our bench manifest and repository skills, and for the schema-change tests that informed our native layout comparison.
 
 Keep controller exports, machine-specific files and scratch data in ignored `.local/`.
 Run `./scripts/verify.ps1` before proposing changes. Preserve the pinned OpENer source

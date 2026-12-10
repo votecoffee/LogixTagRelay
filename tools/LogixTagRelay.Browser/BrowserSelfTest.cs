@@ -22,8 +22,9 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
             using var http = new HttpClient { BaseAddress = new(server.Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
             string page = await http.GetStringAsync("/", ct);
             Check(page.Contains("explicit-contracts") && page.Contains("implicit-contracts") && page.Contains("project-save-bottom") &&
-                page.Contains("back-bottom") && page.Contains("interface-download"),
+                page.Contains("back-bottom") && page.Contains("interface-download") && page.Contains("verify-contract"),
                 "contract workspace and editor controls are served");
+            CheckVerification(Check);
             http.DefaultRequestHeaders.Add("X-LogixTagRelay", "browser");
             const string source = """
                 <RSLogix5000Content SoftwareRevision="35.03"><Controller Name="BrowserDemo"><Tags>
@@ -45,6 +46,13 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
             async Task<HttpResponseMessage> Post(string route, string json) => await http.PostAsync(route, new StringContent(json, Encoding.UTF8, "application/json"), ct);
             using var saved = await Post("api/project", project.ToJson());
             Check(saved.IsSuccessStatusCode, "portable project validates and reopens");
+            var foreign = new NativeLayoutBaseline(1, "192.0.2.50", project.Route, project.Generate().Configuration.SchemaHash,
+                new() { ["Timer1"] = "size 12" });
+            var verify = new VerifyContractRequest(JsonSerializer.SerializeToElement(project, SyncConfiguration.Json), foreign);
+            using var rejectBaseline = await Post("api/verify-contract", JsonSerializer.Serialize(verify, SyncConfiguration.Json));
+            Check(rejectBaseline.StatusCode == HttpStatusCode.BadRequest &&
+                (await rejectBaseline.Content.ReadAsStringAsync(ct)).Contains("different contract or PLC route"),
+                "contract verification rejects a foreign layout before discovery");
             var linked = project with
             {
                 Catalog = null, SourceL5x = "demo.L5X",
@@ -136,5 +144,42 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
         }
         catch (Exception error) { Console.Error.WriteLine(error); Environment.ExitCode = 1; }
         finally { lifetime.StopApplication(); }
+    }
+
+    private static void CheckVerification(Action<bool, string> check)
+    {
+        var first = new TagNode("First", "Motor.First", "DINT", "Read/Write", []);
+        var second = new TagNode("Second", "Motor.Second", "DINT", "Read/Write", []);
+        var motor = new TagNode("Motor", "Motor", "MotorData", "Read/Write", [first, second]);
+        var recipe = new TagNode("Recipe", "Recipe", "RecipeText", "Read/Write", [], StringCapacity: 12);
+        var samples = new TagNode("Samples", "Samples", "DINT", "Read Only",
+            [new("[0]", "Samples[0]", "DINT", "Read Only", [])], true, Dimensions: [1]);
+        var catalog = new TagCatalog("Bench", "35.03", [motor, recipe, samples]);
+        var project = new ContractProject("Layout", [new("Motor", Direction.Bidirectional), new("Recipe", Direction.PlcToApp),
+            new("Samples[0]", Direction.PlcToApp)], catalog, IncludeImplicit: false);
+        var config = project.Generate().Configuration;
+        var original = motor with
+        {
+            NativeLayout = "size 8",
+            Children = [first with { NativeLayout = "offset 0" }, second with { NativeLayout = "offset 4" }]
+        };
+        var old = ContractVerification.Compare(config, catalog, catalog with { Tags = [original, recipe, samples] }, null);
+        check(old.Baseline is not null && old.Findings.Any(f => f.Check == "Native layout" && f.Unverified),
+            "initial verification collects layout while treating the missing baseline as unverified");
+        var compatible = ContractVerification.Compare(config, catalog, catalog with { Tags = [original, recipe, samples] }, old.Baseline);
+        check(compatible.Findings.All(f => f.Unverified) && compatible.Findings.All(f => f.Check != "Native layout"),
+            "unchanged metadata matches the known layout and keeps permissions unverified");
+        var moved = original with { Children = [first with { NativeLayout = "offset 4" }, second with { NativeLayout = "offset 0" }] };
+        var changed = ContractVerification.Compare(config, catalog,
+            catalog with { Tags = [moved, recipe with { StringCapacity = 20 }, samples with { Dimensions = [2] }] }, old.Baseline);
+        check(changed.Baseline is null && changed.Findings.Count(f => !f.Unverified && f.Check == "Native layout") == 2 &&
+            changed.Findings.Any(f => f.Check == "STRING capacity" && !f.Unverified) &&
+            changed.Findings.Any(f => f.Check == "Array shape" && !f.Unverified),
+            "verification detects same-size native UDT relocation, STRING capacity and array shape drift");
+        var unavailable = ContractVerification.Compare(config, catalog,
+            catalog with { Tags = [original with { Children = [], UnsupportedReason = "Template unavailable" }, recipe, samples] }, old.Baseline);
+        check(unavailable.Baseline is null && unavailable.Findings.All(f => f.Unverified) &&
+            unavailable.Findings.Any(f => f.Path == "Motor" && f.Check == "Metadata"),
+            "unavailable template metadata does not masquerade as member removal or a fresh layout baseline");
     }
 }

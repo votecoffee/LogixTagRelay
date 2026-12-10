@@ -1,1 +1,2 @@
 #nullable enable
+LogixTagRelay.Logix.LogixBrowser.BrowseSelectedAsync(System.Collections.Generic.IReadOnlyList<string!>! paths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<LogixTagRelay.Design.TagCatalog!>!

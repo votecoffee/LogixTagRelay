@@ -1,5 +1,22 @@
 # Contract projects
 
+## Verify against the PLC
+
+Open a contract in the Contract Editor, fill in its PLC address and CIP route,
+and expand **Verify contract against PLC**. The read-only check compares the
+selected tag paths and controls with the controller's current symbol and
+template metadata. It reports missing tags, type, array shape, and STRING
+capacity differences. The report identifies metadata it could not verify.
+
+Use **Download observed layout** from a known-good controller. Supply that
+JSON on a later check to compare native UDT sizes, member offsets, and packed
+BOOL positions. An L5X export describes the tag structure and permissions.
+Exact controller offsets come from the live layout baseline. Keep reports
+and baselines with plant addresses under ignored `.local/validation/`.
+
+The check leaves saved projects and write settings untouched. Confirm live
+write permissions separately before enabling writes.
+
 For a complete walkthrough from the ZIP to a working .NET app, see the
 [consumer manual](CONSUMER_MANUAL.md).
 

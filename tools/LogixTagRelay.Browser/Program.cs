@@ -39,6 +39,17 @@ app.MapPost("/api/catalog", async (HttpRequest request) =>
 });
 app.MapPost("/api/online", async (OnlineRequest request, CancellationToken cancellationToken) =>
     Results.Json(await new LogixBrowser(request.Gateway, request.Route).BrowseAsync(cancellationToken)));
+app.MapPost("/api/verify-contract", async (VerifyContractRequest request, CancellationToken cancellationToken) =>
+{
+    var project = ContractProject.FromJson(request.Project.GetRawText());
+    if (project.Catalog is null || project.SourceL5x is not null)
+        throw new ArgumentException("Open the contract with its embedded catalog before verifying it.");
+    var config = project.Generate().Configuration;
+    ContractVerification.ValidateBaseline(config, request.Baseline);
+    var live = await new LogixBrowser(config.Gateway, config.Route)
+        .BrowseSelectedAsync(ContractVerification.RequestedPaths(config), cancellationToken);
+    return Results.Json(ContractVerification.Compare(config, project.Catalog, live, request.Baseline));
+});
 app.MapGet("/api/image-layout", () => Results.Json(new
 {
     headerBytes = ImplicitImage.HeaderBytes,

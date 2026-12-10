@@ -1,3 +1,5 @@
 #nullable enable
+LogixTagRelay.Design.TagNode.NativeLayout.get -> string?
+LogixTagRelay.Design.TagNode.NativeLayout.init -> void
 LogixTagRelay.Design.TagNode.Description.get -> string?
 LogixTagRelay.Design.TagNode.Description.init -> void

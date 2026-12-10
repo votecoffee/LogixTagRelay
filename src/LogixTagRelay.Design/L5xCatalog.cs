@@ -19,6 +19,9 @@ public sealed record TagNode(string Name, string Path, string DataType, string A
 {
     /// <summary>Effective tag or operand comment, falling back to the UDT member or data-type description when available.</summary>
     public string? Description { get; init; }
+    /// <summary>Controller-reported layout evidence for a native UDT/member, when discovered online.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NativeLayout { get; init; }
     /// <summary>Enumerates scalar descendants in catalog order, or this node when it has no children.</summary>
     public IEnumerable<TagNode> Leaves() => Children.Count == 0 ? [this] : Children.SelectMany(c => c.Leaves());
     /// <summary>Supported scalar type, or null for a composite or unsupported native type.</summary>

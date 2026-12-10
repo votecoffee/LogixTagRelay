@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.RegularExpressions;
+using Member = LogixTagRelay.Logix.NativeUdtMember;
+using Template = LogixTagRelay.Logix.NativeUdtTemplate;
 
 namespace LogixTagRelay.Logix;
 
@@ -8,8 +10,6 @@ namespace LogixTagRelay.Logix;
 /// <param name="readRaw">Cancellation-aware native read delegate for UDT data and controller template metadata.</param>
 public sealed class LogixUdtReader(Func<string, CancellationToken, ValueTask<byte[]>> readRaw)
 {
-    private sealed record Member(string Name, ushort Type, ushort Metadata, int Offset);
-    private sealed record Template(string Name, int Size, List<Member> Members);
     private sealed record Symbol(ushort Type, int[] Dimensions);
     private sealed record Binding(FieldMap Field, int Offset, int Bit = -1);
     private sealed record Plan(Template Template, List<Binding> Bindings);
@@ -124,15 +124,9 @@ public sealed class LogixUdtReader(Func<string, CancellationToken, ValueTask<byt
         if ((type & 0x8000) == 0) throw new FormatException("Expected a native UDT type.");
         int id = type & 0x0FFF;
         if (templates.TryGetValue(id, out var cached)) return cached;
-        byte[] bytes = await readRaw($"@udt/{id}", ct).ConfigureAwait(false);
-        if (bytes.Length < 14 || U16(bytes, 0) != id) throw new FormatException("Invalid UDT template identity/header.");
-        int size = I32(bytes, 6), count = U16(bytes, 10), names = checked(14 + count * 8);
-        if (size < 1 || size > 16 * 1024 * 1024 || count < 1 || count > 20000 || names > bytes.Length) throw new FormatException("Invalid UDT size/member count.");
-        string name = CString(bytes, ref names).Split(';')[0];
-        var members = new List<Member>();
-        for (int i = 0; i < count; i++) members.Add(new(CString(bytes, ref names), U16(bytes, 16 + i * 8), U16(bytes, 14 + i * 8), I32(bytes, 18 + i * 8)));
-        if (members.Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != count) throw new FormatException("Duplicate native UDT member names.");
-        var result = new Template(name, size, members); templates.Add(id, result); return result;
+        var result = Template.Parse(id, await readRaw($"@udt/{id}", ct).ConfigureAwait(false));
+        templates.Add(id, result);
+        return result;
     }
     private static Member Find(Template template, string name) => template.Members.SingleOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? throw new FormatException($"Native member not found: {template.Name}.{name}");
     private static int[] Dimensions(Member member) => ((member.Type >> 13) & 3) switch { 0 => [], 1 when member.Metadata > 0 => [member.Metadata], _ => throw new FormatException("Native UDT member arrays must be one dimensional.") };
@@ -148,9 +142,4 @@ public sealed class LogixUdtReader(Func<string, CancellationToken, ValueTask<byt
     }
     private static ushort U16(byte[] bytes, int at) => BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(at));
     private static int I32(byte[] bytes, int at) => checked((int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(at)));
-    private static string CString(byte[] bytes, ref int at)
-    {
-        int end = Array.IndexOf(bytes, (byte)0, at); if (end < 0) throw new FormatException("Unterminated UDT name.");
-        string value = Encoding.ASCII.GetString(bytes, at, end - at); at = end + 1; return value;
-    }
 }

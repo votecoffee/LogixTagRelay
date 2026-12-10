@@ -11,31 +11,57 @@ namespace LogixTagRelay.Logix;
 public sealed class LogixBrowser(string gateway, string route = "1,0", int timeoutMs = 5000)
 {
     private sealed record Symbol(string Name, ushort Type, uint[] Dimensions);
-    private sealed record Member(string Name, ushort Type, ushort Metadata);
-    private sealed record Template(string Name, List<Member> Members);
-    private readonly Dictionary<int, Template> templates = [];
+    private readonly Dictionary<int, NativeUdtTemplate> templates = [];
     private int expanded;
+    private bool includeSystemTemplates;
     /// <summary>Returns live tag and type metadata; this operation connects to the configured PLC.</summary>
     /// <param name="cancellationToken">Cancels this operation. Caller cancellation remains cancellation rather than a fabricated communication fault.</param>
-    public async Task<TagCatalog> BrowseAsync(CancellationToken cancellationToken = default)
+    public Task<TagCatalog> BrowseAsync(CancellationToken cancellationToken = default) =>
+        new LogixBrowser(gateway, route, timeoutMs).BrowseCoreAsync(null, cancellationToken);
+
+    /// <summary>Reads fresh symbol and native layout metadata for the roots containing the requested tag paths.</summary>
+    /// <param name="paths">Fully qualified Logix paths to inspect, including optional program scope.</param>
+    /// <param name="cancellationToken">Cancels the metadata queries.</param>
+    public Task<TagCatalog> BrowseSelectedAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default) =>
+        new LogixBrowser(gateway, route, timeoutMs).BrowseCoreAsync(paths.Select(RootOf).ToHashSet(StringComparer.OrdinalIgnoreCase), cancellationToken);
+
+    private async Task<TagCatalog> BrowseCoreAsync(HashSet<string>? requested, CancellationToken cancellationToken)
     {
-        templates.Clear(); expanded = 0;
+        includeSystemTemplates = requested is not null;
+        if (requested is { Count: 0 }) return new("Online:" + gateway, "unknown", []);
+        var programs = requested?.Where(p => p.StartsWith("Program:", StringComparison.OrdinalIgnoreCase))
+            .Select(p => p[..p.IndexOf('.')]).ToHashSet(StringComparer.OrdinalIgnoreCase);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(60));
         var roots = await SymbolsAsync("@tags", timeout.Token).ConfigureAwait(false);
         var tags = new List<TagNode>();
         foreach (var symbol in roots)
         {
-            if (symbol.Name.StartsWith("Program:", StringComparison.Ordinal))
+            if (symbol.Name.StartsWith("Program:", StringComparison.OrdinalIgnoreCase))
             {
+                if (programs is not null && !programs.Contains(symbol.Name)) continue;
                 var programTags = await SymbolsAsync(symbol.Name + ".@tags", timeout.Token).ConfigureAwait(false);
                 foreach (var tag in programTags)
-                    tags.Add(await BuildAsync(symbol.Name[8..] + "_" + tag.Name, symbol.Name + "." + tag.Name,
-                        tag.Type, tag.Dimensions, 0, timeout.Token).ConfigureAwait(false));
+                {
+                    string path = symbol.Name + "." + tag.Name;
+                    if (requested is null || requested.Contains(path))
+                        tags.Add(await BuildAsync(symbol.Name[8..] + "_" + tag.Name, path,
+                            tag.Type, tag.Dimensions, 0, timeout.Token).ConfigureAwait(false));
+                }
             }
-            else tags.Add(await BuildAsync(symbol.Name, symbol.Name, symbol.Type, symbol.Dimensions, 0, timeout.Token).ConfigureAwait(false));
+            else if (requested is null || requested.Contains(symbol.Name))
+                tags.Add(await BuildAsync(symbol.Name, symbol.Name, symbol.Type, symbol.Dimensions, 0, timeout.Token).ConfigureAwait(false));
         }
         return new("Online:" + gateway, "unknown", tags);
+    }
+    private static string RootOf(string path)
+    {
+        bool scoped = path.StartsWith("Program:", StringComparison.OrdinalIgnoreCase);
+        int separator = scoped ? path.IndexOf('.') : -1;
+        if (scoped && separator < 0) throw new ArgumentException("A program-scoped path must name a tag.", nameof(path));
+        int end = path.IndexOfAny(['[', '.'], separator + 1);
+        string root = end < 0 ? path : path[..end];
+        return root.Length > separator + 1 ? root : throw new ArgumentException("A tag path must name a root.", nameof(path));
     }
     private async Task<byte[]> ReadRawAsync(string name, CancellationToken cancellationToken)
     {
@@ -69,18 +95,12 @@ public sealed class LogixBrowser(string gateway, string route = "1,0", int timeo
         }
         return result;
     }
-    private async Task<Template> TemplateAsync(int id, CancellationToken cancellationToken)
+    private async Task<NativeUdtTemplate> TemplateAsync(int id, CancellationToken cancellationToken)
     {
         if (templates.TryGetValue(id, out var cached)) return cached;
-        byte[] bytes = await ReadRawAsync($"@udt/{id}", cancellationToken).ConfigureAwait(false);
-        if (bytes.Length < 14) throw new FormatException("Truncated UDT header.");
-        int count = U16(bytes, 10), namesOffset = checked(14 + count * 8);
-        if (namesOffset > bytes.Length) throw new FormatException("Truncated UDT descriptors.");
-        string templateName = ReadCString(bytes, ref namesOffset).Split(';')[0];
-        var members = new List<Member>();
-        for (int i = 0; i < count; i++)
-            members.Add(new(ReadCString(bytes, ref namesOffset), U16(bytes, 14 + i * 8 + 2), U16(bytes, 14 + i * 8)));
-        var result = new Template(templateName, members); templates.Add(id, result); return result;
+        var result = NativeUdtTemplate.Parse(id, await ReadRawAsync($"@udt/{id}", cancellationToken).ConfigureAwait(false));
+        templates.Add(id, result);
+        return result;
     }
     private async Task<TagNode> BuildAsync(string name, string path, ushort type, uint[] dimensions, int depth, CancellationToken cancellationToken)
     {
@@ -100,30 +120,35 @@ public sealed class LogixBrowser(string gateway, string route = "1,0", int timeo
         if ((type & 0x8000) == 0) return atomic is null
             ? new(name, path, $"CIP:0x{type:X4}", "Unknown", [], false, "Unsupported CIP type.")
             : new(name, path, atomic, "Unknown", []);
-        if ((type & 0x1000) != 0) return new(name, path, "SystemType", "Unknown", [], false, "System templates require an offline export.");
-        var template = await TemplateAsync(type & 0xFFF, cancellationToken).ConfigureAwait(false);
+        if ((type & 0x1000) != 0 && !includeSystemTemplates)
+            return new(name, path, "SystemType", "Unknown", [], false, "System templates require an offline export.");
+        NativeUdtTemplate template;
+        try { template = await TemplateAsync(type & 0xFFF, cancellationToken).ConfigureAwait(false); }
+        catch (Exception error) when (includeSystemTemplates && (error is FormatException or libplctag.LibPlcTagException))
+        {
+            return new(name, path, "UDT", "Unknown", [], false, "Template metadata unavailable: " + error.Message);
+        }
         var visible = template.Members.Where(m => !m.Name.StartsWith("ZZZZ", StringComparison.Ordinal)).ToArray();
         var len = visible.SingleOrDefault(m => m.Name == "LEN" && (m.Type & 0x7FFF) == 0xC4);
         var data = visible.SingleOrDefault(m => m.Name == "DATA" && (m.Type & 0x9FFF) == 0xC2 && ((m.Type >> 13) & 3) == 1);
-        if (visible.Length == 2 && len != null && data != null && visible[0] == len && visible[1] == data && data.Metadata > 0)
-            return new(name, path, template.Name, "Unknown", [], StringCapacity: data.Metadata);
+        string layout = FormattableString.Invariant($"size {template.Size}");
+        if (visible.Length == 2 && len != null && data != null && visible[0] == len && visible[1] == data &&
+            len.Offset == 0 && data.Offset == 4 && data.Metadata > 0)
+            return new(name, path, template.Name, "Unknown", [], StringCapacity: data.Metadata) { NativeLayout = layout };
         var children = new List<TagNode>();
         foreach (var member in template.Members)
         {
             if (member.Name.StartsWith("ZZZZ", StringComparison.Ordinal)) continue; // compiler's hidden BOOL storage
             int dimensionsCount = (member.Type >> 13) & 3;
             if (dimensionsCount > 1) { children.Add(new(member.Name, path + "." + member.Name, "Array", "Unknown", [], true, "Logix UDT array members support one dimension.")); continue; }
-            children.Add(await BuildAsync(member.Name, path + "." + member.Name, member.Type,
-                dimensionsCount == 1 ? [(uint)member.Metadata] : [], depth + 1, cancellationToken).ConfigureAwait(false));
+            var child = await BuildAsync(member.Name, path + "." + member.Name, member.Type,
+                dimensionsCount == 1 ? [(uint)member.Metadata] : [], depth + 1, cancellationToken).ConfigureAwait(false);
+            string offset = FormattableString.Invariant($"offset {member.Offset}");
+            if (dimensionsCount == 0 && child.AtomicType == PlcType.BOOL) offset += FormattableString.Invariant($", bit {member.Metadata}");
+            children.Add(child with { NativeLayout = child.NativeLayout is null ? offset : offset + ", " + child.NativeLayout });
         }
-        return new(name, path, template.Name, "Unknown", children, false, children.Count == 0 ? "Empty template." : null);
+        return new(name, path, template.Name, "Unknown", children, false, children.Count == 0 ? "Empty template." : null) { NativeLayout = layout };
     }
     private static ushort U16(byte[] b, int offset) => BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(offset));
     private static uint U32(byte[] b, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(offset));
-    private static string ReadCString(byte[] bytes, ref int offset)
-    {
-        int end = Array.IndexOf(bytes, (byte)0, offset);
-        if (end < 0) throw new FormatException("Unterminated UDT name.");
-        string value = Encoding.ASCII.GetString(bytes, offset, end - offset); offset = end + 1; return value;
-    }
 }
