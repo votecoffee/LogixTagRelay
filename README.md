@@ -236,6 +236,7 @@ dotnet run --project samples/TypesAndEventsDemo -c Release -- --implicit
 - [SINT merge AOI](plc/README.md)
 - [Release verification, symbols and API compatibility](docs/RELEASING.md)
 - [Validation and remaining acceptance](docs/VALIDATION.md)
+- [Bench validation](docs/BENCH_VALIDATION.md)
 - [Roadmap](docs/ROADMAP.md)
 
 ## Maintainers
@@ -243,6 +244,8 @@ dotnet run --project samples/TypesAndEventsDemo -c Release -- --implicit
 [@votecoffee](https://github.com/votecoffee).
 
 ## Contributing
+
+Thanks to Sergio Gallegos and the [rust-ethernet-ip contributors](https://github.com/sergiogallegos/rust-ethernet-ip) for the hardware compatibility matrix and verification workflows that informed our bench manifest and repository skills.
 
 Keep controller exports, machine-specific files and scratch data in ignored `.local/`.
 Run `./scripts/verify.ps1` before proposing changes. Preserve the pinned OpENer source

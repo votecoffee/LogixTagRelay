@@ -30,7 +30,7 @@ static class BidirectionalTests
         value.Value = 25f; memory.Set("Machine.Counts[2]",99); await session.SynchronizeOnceAsync();
         check(trace.Writes.SequenceEqual(new[] { "Machine.Setpoint" }) && (int)memory.Read("Machine.Counts[2]") == 99 &&
             (int)model.Variables.Single(v => v.Map.Path == "Machine.Counts[2]").BoxedValue == 99 && value.Value == 25f && !value.Dirty,
-            "cyclic UDT read preserves pending app edit and writes only its changed member");
+            "cyclic UDT read preserves pending app edit and writes only its changed member [bench:dirty-member]");
         long version = value.Version; value.Value = 25f; await session.SynchronizeOnceAsync();
         check(value.Version == version && trace.Writes.Count == 1, "same-value setter and clean cycles produce no redundant member writes");
         value.Value = 26f; value.Value = 25f; await session.SynchronizeOnceAsync();

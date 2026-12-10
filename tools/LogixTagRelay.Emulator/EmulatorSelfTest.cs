@@ -28,7 +28,7 @@ sealed class EmulatorSelfTest(EmulatorWorkspace workspace, IHostApplicationLifet
             await using var client = await EmulatorClient.ConnectAsync(config, uri, ct);
             var explicitSession = new ExplicitSession(config, model, client);
             await explicitSession.SynchronizeOnceAsync(ct); session.Scripts.Step(1); await explicitSession.SynchronizeOnceAsync(ct);
-            Check((float)model.Get("Motion.ActualPosition") == 3f && (bool)model.Get("Motion.InPosition"), "explicit commands drive scripted motion through shared HTTP memory");
+            Check((float)model.Get("Motion.ActualPosition") == 3f && (bool)model.Get("Motion.InPosition"), "explicit commands drive scripted motion through shared HTTP memory [bench:explicit-motion]");
             Check(session.Reads > 0 && session.Writes > 0 && session.Memory.Snapshot().Tags.Single(t => t.Map.Path == "Motion.CommandPosition").LastApiValue == "3", "GUI state exposes actual explicit traffic and API requests");
             model.Set("Motion.CommandPosition", 6f); session.Scripts.Configure(script, start: true);
             using (var run = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -37,7 +37,7 @@ sealed class EmulatorSelfTest(EmulatorWorkspace workspace, IHostApplicationLifet
                 try { await WaitUntil(() => !model.Variables[0].Dirty && Math.Abs((float)model.Get("Motion.ActualPosition") - 6f) < 0.01f && (bool)model.Get("Motion.InPosition"), loop, ct); }
                 finally { run.Cancel(); await Canceled(loop, run.Token); }
             }
-            Check(session.Implicit!.Status.Accepted > 0 && (float)session.Memory.Read("Motion.ActualPosition") == 6f, "implicit codec exchanges drive scripted motion without native networking");
+            Check(session.Implicit!.Status.Accepted > 0 && (float)session.Memory.Read("Motion.ActualPosition") == 6f, "implicit codec exchanges drive scripted motion without native networking [bench:implicit-motion]");
             session.Scripts.Stop();
             using var http = new HttpClient { BaseAddress = uri };
             using (var rejected = await http.PostAsJsonAsync("api/edit", new { instanceId = session.Contract.InstanceId, path = "Motion.Speed", value = "20" }, ct))
@@ -59,7 +59,9 @@ sealed class EmulatorSelfTest(EmulatorWorkspace workspace, IHostApplicationLifet
                 try { await WaitUntil(() => !triggeredModel.Variables[0].Dirty && (float)triggeredModel.Get("Motion.ActualPosition") == 8f && (bool)triggeredModel.Get("Motion.InPosition"), loop, ct); }
                 finally { run.Cancel(); await Canceled(loop, run.Token); }
             }
-            Check((int)session.Memory.Read("HandledSequence") > 0 && (int)session.Memory.Read("ResponseSequence") > 0, "DINT-triggered HTTP session mirrors handled and ACK values");
+            int handled = (int)session.Memory.Read("HandledSequence");
+            Check(handled > 0 && (int)session.Memory.Read("ResponseSequence") == handled,
+                "DINT-triggered HTTP session mirrors handled and ACK values [bench:trigger-ack]");
             session.Scripts.Stop();
             try { await client.ReadAsync("Motion.ActualPosition", PlcType.REAL, ct); throw new Exception("Stale client was accepted"); }
             catch (IOException) { Check(true, "replaced contract invalidates existing HTTP clients"); }

@@ -33,7 +33,7 @@ static class TriggerTests
         catch (IOException) { }
         check(Equals(transport.Values["Response"], -7) && Equals(transport.Values["Handled"], 7) && command.Dirty &&
             session.LastTriggerResult is { Succeeded: false, NotificationsDelivered: true }, "failed data group publishes negative DINT NACK and handled mirror before faulting");
-        check(await session.PollTriggerOnceAsync() is null, "failed held request is not automatically replayed");
+        check(await session.PollTriggerOnceAsync() is null, "failed held request is not automatically replayed [bench:trigger-nack]");
         transport.FailPaths.Clear(); transport.FailPaths.Add("Handled");
         transport.Values["RequestSequence"] = 8;
         try { await session.PollTriggerOnceAsync(); throw new Exception("Expected mirror failure"); } catch (IOException) { }

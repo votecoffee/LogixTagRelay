@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "explicit-motion",
+      "suite": "emulator",
+      "fixture": "samples/EmulationDemo/Motion.L5X",
+      "contract": "samples/EmulationDemo/logixrelay.json",
+      "expected": "Command 3 reaches actual position 3 with InPosition true."
+    },
+    {
+      "id": "dirty-member",
+      "suite": "offline",
+      "fixture": "samples/BidirectionalDemo/Contract.L5X",
+      "contract": "samples/BidirectionalDemo/logixrelay.json",
+      "expected": "One addressed write to Machine.Setpoint, with the independent PLC edit to Machine.Counts[2] preserved."
+    },
+    {
+      "id": "trigger-ack",
+      "suite": "emulator",
+      "fixture": "samples/EmulationDemo/Motion.L5X",
+      "contract": "samples/EmulationDemo/logixrelay-triggered.json",
+      "expected": "A new nonzero DINT transfers the group, returns a positive response, and mirrors the exact handled request."
+    },
+    {
+      "id": "trigger-nack",
+      "suite": "offline",
+      "fixture": "samples/Demo.L5X",
+      "expected": "A deliberately failed transfer for request 7 returns -7, mirrors 7, and does not replay the held request."
+    },
+    {
+      "id": "implicit-motion",
+      "suite": "emulator",
+      "fixture": "samples/EmulationDemo/Motion.L5X",
+      "contract": "samples/EmulationDemo/logixrelay.json",
+      "expected": "An acknowledged cyclic command reaches actual position 6 with InPosition true."
+    },
+    {
+      "id": "implicit-reconnect",
+      "suite": "offline",
+      "fixture": "samples/EmulationDemo/Motion.L5X",
+      "contract": "samples/EmulationDemo/logixrelay.json",
+      "expected": "Recovery creates a fresh transport, rejects old snapshots, matches a new baseline and holds pending commands until resumed."
+    }
+  ]
+}

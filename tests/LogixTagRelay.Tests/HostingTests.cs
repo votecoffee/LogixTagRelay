@@ -62,7 +62,7 @@ static class HostingTests
             check(shared.Dirty && shared.Value == 55 && shared.ObservedValue == 66 && (int)implicitMemory.Read("Shared") == 66,
                 "implicit recovery rejects uncertain command replay and preserves independent PLC changes");
             recovering.ResumeWrites(); await Until(() => !shared.Dirty && (int)implicitMemory.Read("Shared") == 55);
-            check(implicitAttempts >= 2 && recovering.Diagnostics.Snapshot.Failures == 1, "implicit recovery creates a fresh transport and resumes after a matching new baseline");
+            check(implicitAttempts >= 2 && recovering.Diagnostics.Snapshot.Failures == 1, "implicit recovery creates a fresh transport and resumes after a matching new baseline [bench:implicit-reconnect]");
             stop.Cancel(); await run;
         }
         var codec = new ImplicitImage(implicitConfig, new TestModel(implicitConfig)); var old = plc.Output(); var request = codec.BeginResynchronization();
