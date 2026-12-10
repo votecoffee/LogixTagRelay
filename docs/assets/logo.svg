@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">LogixTagRelay</title>
+  <rect width="128" height="128" rx="28" fill="#102338"/>
+  <g fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M34 46h61m-12-12 12 12-12 12" stroke="#6af0cf"/>
+    <path d="M94 82H33m12-12L33 82l12 12" stroke="#a7c4ff"/>
+  </g>
+  <circle cx="29" cy="46" r="7" fill="#102338" stroke="#6af0cf" stroke-width="4"/>
+  <circle cx="99" cy="82" r="7" fill="#102338" stroke="#a7c4ff" stroke-width="4"/>
+</svg>

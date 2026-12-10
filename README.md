@@ -1,8 +1,14 @@
 # LogixTagRelay
 
+<img src="docs/assets/logo.svg" align="right" width="64" height="64" alt="LogixTagRelay logo">
+
 C# access to Logix PLC tags through generated, strongly typed contracts. Browse tags
 and UDTs, generate C#/JSON and PLC imports, then synchronize through explicit messaging,
 implicit I/O, or a local memory emulator.
+
+**[Download for Windows x64](https://github.com/votecoffee/LogixTagRelay/releases/download/v0.8.1-preview.1/LogixTagRelay-0.8.1-preview.1-win-x64.zip)** · [SHA-256](https://github.com/votecoffee/LogixTagRelay/releases/download/v0.8.1-preview.1/LogixTagRelay-0.8.1-preview.1-win-x64.zip.sha256)
+
+![LogixTagRelay Contract Editor with an imported Motion UDT and direction controls](docs/assets/contract-editor.png)
 
 **0.8.1-preview.1.** Local and emulator checks are available. Real PLC communication
 and Studio 5000 import acceptance remain unverified; see [validation](docs/VALIDATION.md).
@@ -18,6 +24,28 @@ and Studio 5000 import acceptance remain unverified; see [validation](docs/VALID
 - [License](#license)
 
 ## Install
+
+### Run the Windows tools
+
+Extract the Windows ZIP and open **START HERE.txt**. The three x64 executables
+include their .NET runtime and use local browser windows.
+
+1. Run **LogixTagRelay.ContractEditor.exe** and open <http://127.0.0.1:5274> to
+   browse **Motion.L5X** or a Studio 5000 export.
+2. Run **LogixTagRelay.Emulator.exe** and open <http://127.0.0.1:5275>. With the
+   motion example loaded, click **Run script**.
+3. From the extracted folder, run either command:
+
+   ~~~powershell
+   .\LogixTagRelay.MotionDemo.exe explicit 25
+   .\LogixTagRelay.MotionDemo.exe implicit 50
+   ~~~
+
+The archive contains unsigned preview executables. **Download interface** uses
+a separately installed .NET SDK with .NET 8 targeting support to build the
+generated C# library.
+
+### Build from source
 
 Libraries target `net8.0`. Build with .NET SDK 8 or later; the examples use runtime
 roll-forward and have been checked on .NET 10.
@@ -157,6 +185,11 @@ are separate operations; a pending app edit is written after the read. Neither m
 provides an atomic multi-tag PLC transaction. See [synchronization](docs/SYNCHRONIZATION.md).
 
 ## Examples
+
+The walkthrough imports an L5X, compiles a C# contract, and uses that DLL to
+send a position command and read feedback from the PLC emulator.
+
+![Animated walkthrough from L5X import to position 50 and InPosition true in the emulator](docs/assets/pipeline.gif)
 
 | Project | Demonstrates |
 | --- | --- |
