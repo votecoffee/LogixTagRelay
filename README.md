@@ -236,6 +236,7 @@ dotnet run --project samples/TypesAndEventsDemo -c Release -- --implicit
 - [SINT merge AOI](plc/README.md)
 - [Release verification, symbols and API compatibility](docs/RELEASING.md)
 - [Validation and remaining acceptance](docs/VALIDATION.md)
+- [Roadmap](docs/ROADMAP.md)
 
 ## Maintainers
 
