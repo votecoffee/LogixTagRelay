@@ -122,6 +122,25 @@ failed runs. Receipts and package SHA-256 hashes go under ignored `artifacts/pac
 No credentials, customer exports, cache contents or machine paths belong in source
 control. Verification does not require a NuGet publishing key.
 
+## Windows tools download
+
+On Windows x64 with .NET SDK 8 or later, build the GitHub release ZIP with:
+
+~~~powershell
+./scripts/publish-windows.ps1
+~~~
+
+The script publishes the Contract Editor, PLC Emulator, and motion sample as
+self-contained executables, then writes the ZIP and SHA-256 under
+artifacts/windows. Use -OutputDirectory for a separate build. The script
+requires access to NuGet and the pinned upstream license files. Upload the ZIP
+and matching SHA-256 together to the versioned GitHub preview release.
+
+Verify the extracted executables from a separate folder. Open both loopback
+UIs, import Motion.L5X, download a compiled interface with the .NET SDK
+available, and run the motion demo in explicit and implicit modes against the
+local emulator. The native OpENer worker remains a separate deployment.
+
 ## Deployment boundary
 
 Libraries target `net8.0`. The implicit adapter requires Windows x64, the native MSVC
