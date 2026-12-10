@@ -25,7 +25,8 @@
     {
       "id": "trigger-nack",
       "suite": "offline",
-      "fixture": "samples/Demo.L5X",
+      "fixture": "samples/EmulationDemo/Motion.L5X",
+      "contract": "samples/EmulationDemo/logixrelay-triggered.json",
       "expected": "A deliberately failed transfer for request 7 returns -7, mirrors 7, and does not replay the held request."
     },
     {

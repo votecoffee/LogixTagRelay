@@ -16,6 +16,7 @@
 
 ## Separate EtherNet/IP scanner
 
-Adapt the benchmark report for single-device Class 1 capture. Record the
-requested 1 ms RPI, actual packet arrival distribution, sequence gaps, dropped
-log samples, and CSV completeness under GUI and disk activity.
+The [GUI qualification summary](https://github.com/votecoffee/EthernetIPWorkbench/blob/main/docs/OPERATIONS.md#review-saved-gui-qualification-runs)
+reports requested and negotiated intervals, observed packet arrival
+percentiles, sequence gaps, writer loss, and reconciled CSV rows. Record GUI
+activity and disk conditions during the physical 1 ms bench run.

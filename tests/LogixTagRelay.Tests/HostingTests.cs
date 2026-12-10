@@ -50,25 +50,29 @@ static class HostingTests
             stop.Cancel(); await run;
             check(host.Sessions.Values.All(s => s.Diagnostics.Snapshot.State == SessionState.Stopped), "host cancellation awaits owned sessions and marks them stopped");
         }
-        var implicitConfig = Config("Shared", true); var implicitMemory = new PlcMemory(implicitConfig); var plc = new ImplicitPlc(implicitMemory);
-        var implicitModel = new TestModel(implicitConfig); var shared = (PlcVariable<int>)implicitModel.Variables[0]; shared.Value = 55;
+        const string motionCommand = "Motion.CommandPosition";
+        var implicitConfig = SyncConfiguration.FromJson(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "BenchMotion.json")));
+        var implicitMemory = new PlcMemory(implicitConfig); var plc = new ImplicitPlc(implicitMemory);
+        var implicitModel = new TestModel(implicitConfig);
+        var shared = (PlcVariable<float>)implicitModel.Variables.Single(variable => variable.Map.Path == motionCommand);
+        shared.Value = 55;
         int implicitAttempts = 0;
         var recovering = new ImplicitContractSession(implicitConfig, implicitModel,
-            _ => ValueTask.FromResult<IImplicitTransport>(new FaultImplicit(plc, implicitMemory, Interlocked.Increment(ref implicitAttempts) == 1)), retry);
+            _ => ValueTask.FromResult<IImplicitTransport>(new FaultImplicit(plc, implicitMemory, motionCommand, Interlocked.Increment(ref implicitAttempts) == 1)), retry);
         TagReadStatus? interruptedRead = null;
         recovering.Diagnostics.Changed += (_, state) =>
         {
-            if (state.TagReads.TryGetValue("Shared", out var read) && read.ReadError is not null) interruptedRead = read;
+            if (state.TagReads.TryGetValue(motionCommand, out var read) && read.ReadError is not null) interruptedRead = read;
         };
         using (var stop = new CancellationTokenSource())
         {
             var run = recovering.RunAsync(stop.Token);
             await Until(() => recovering.Diagnostics.Snapshot.Recoveries > 0 && recovering.Diagnostics.Snapshot.State == SessionState.Running);
-            check(shared.Dirty && shared.Value == 55 && shared.ObservedValue == 66 && (int)implicitMemory.Read("Shared") == 66,
+            check(shared.Dirty && shared.Value == 55 && shared.ObservedValue == 66 && (float)implicitMemory.Read(motionCommand) == 66,
                 "implicit recovery rejects uncertain command replay and preserves independent PLC changes");
-            recovering.ResumeWrites(); await Until(() => !shared.Dirty && (int)implicitMemory.Read("Shared") == 55);
+            recovering.ResumeWrites(); await Until(() => !shared.Dirty && (float)implicitMemory.Read(motionCommand) == 55);
             check(implicitAttempts >= 2 && recovering.Diagnostics.Snapshot.Failures == 1, "implicit recovery creates a fresh transport and resumes after a matching new baseline [bench:implicit-reconnect]");
-            check(interruptedRead?.LastSuccessfulRead is not null && recovering.Diagnostics.Snapshot.TagReads["Shared"].ReadError is null,
+            check(interruptedRead?.LastSuccessfulRead is not null && recovering.Diagnostics.Snapshot.TagReads[motionCommand].ReadError is null,
                 "implicit disconnect retains last read time and a fresh baseline clears the tag read error");
             stop.Cancel(); await run;
         }
@@ -81,7 +85,7 @@ static class HostingTests
             catch (IOException)
             {
                 var snapshot = stalled.Diagnostics.Snapshot;
-                var read = snapshot.TagReads["Shared"];
+                var read = snapshot.TagReads[motionCommand];
                 check(snapshot.SuccessfulUpdates == 1 && read.ReadError is not null &&
                     read.LastSuccessfulRead is { } fresh && read.LastAttempt > fresh,
                     "duplicate implicit images leave acquisition time unchanged before the stale timeout");
@@ -163,13 +167,13 @@ static class HostingTests
         }
         public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
-    private sealed class FaultImplicit(ImplicitPlc plc, PlcMemory memory, bool fail) : IImplicitTransport
+    private sealed class FaultImplicit(ImplicitPlc plc, PlcMemory memory, string command, bool fail) : IImplicitTransport
     {
         private int exchanges;
         public ValueTask<byte[]?> ExchangeAsync(byte[] image, CancellationToken ct)
         {
             byte[] result = plc.Exchange(image);
-            if (fail && ++exchanges == 2) { memory.Set("Shared", 66); throw new IOException("ACK lost after PLC applied the command"); }
+            if (fail && ++exchanges == 2) { memory.Set(command, 66f); throw new IOException("ACK lost after PLC applied the command"); }
             return ValueTask.FromResult<byte[]?>(result);
         }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

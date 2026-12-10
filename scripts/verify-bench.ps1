@@ -49,6 +49,8 @@ try {
   $receipt = [ordered]@{
     manifestVersion = $manifest.version
     commit = git rev-parse HEAD
+    workingTreeDirty = @(git status --porcelain).Count -gt 0
+    reusedReleaseBuild = $NoBuild.IsPresent
     completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
     sourceSha256 = $hashes
     results = @($results)

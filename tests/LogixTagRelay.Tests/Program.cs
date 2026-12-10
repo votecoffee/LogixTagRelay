@@ -127,7 +127,7 @@ using (var cancel = new CancellationTokenSource())
     Check(Equals(transport.Values["AckSequence"], 42), "trigger group echoes sequence after successful transfer");
 }
 Check(OpenerAdapter.NativeAbiVersion == 2, "real native DLL loads through PInvoke without opening network ports");
-await TriggerTests.Run(bundle.Configuration, Check);
+await TriggerTests.Run(SyncConfiguration.FromJson(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "BenchMotionTriggered.json"))), Check);
 await EmulationTests.Run(bundle, Check);
 await BidirectionalTests.Run(Check);
 await TypesAndEventsTests.Run(Check);
@@ -331,7 +331,7 @@ sealed class TestModel : IPlcModel
         PlcType.LREAL => new PlcVariable<double>(f), PlcType.TIME32 => new PlcVariable<PlcTime32>(f), PlcType.LTIME => new PlcVariable<PlcLongTime>(f), PlcType.LDT => new PlcVariable<PlcLongDateTime>(f), _ => throw new Exception()
     })).ToArray();
 }
-sealed class FakeTransport : IExplicitTransport
+sealed class FakeTransport(string observedWritePath = "Command.Setpoint") : IExplicitTransport
 {
     public Dictionary<string, object> Values { get; } = [];
     public Action? DuringWrite { get; set; }
@@ -346,7 +346,7 @@ sealed class FakeTransport : IExplicitTransport
     {
         if (FailWrites || FailPaths.Contains(path)) throw new IOException("Injected failure");
         Writes.Add((path, value));
-        if (path == "Command.Setpoint") DuringWrite?.Invoke();
+        if (path == observedWritePath) DuringWrite?.Invoke();
         Values[path] = value;
         if (path == "AckSequence") OnAcknowledged?.Invoke();
         return ValueTask.CompletedTask;

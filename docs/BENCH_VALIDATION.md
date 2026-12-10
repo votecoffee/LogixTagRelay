@@ -2,7 +2,7 @@
 
 The [bench manifest](bench-validation.json) identifies the fixtures, the checks,
 and the expected observations. Use the same case IDs in offline and controller
-reports. The motion emulator and the three motion cases use
+reports. The motion, trigger, and reconnect cases use
 [Motion.L5X](../samples/EmulationDemo/Motion.L5X) and its generated configuration.
 
 ## Run locally
@@ -17,8 +17,9 @@ Run [the normal verification](RELEASING.md#build-and-verify) first if you do not
 have Release binaries. Omit `-NoBuild` to rebuild the managed test and emulator
 projects. The runner starts the emulator self-test on an ephemeral loopback
 port. It writes `bench-receipt.json` and the suite logs under
-`.local/validation/`. The receipt keeps fixture hashes, case IDs and the exit
-code for each suite. Controller and Studio 5000 results start as `not-run`.
+`.local/validation/`. The receipt keeps fixture hashes, case IDs, the Git
+commit and working-tree state, and the exit code for each suite. Controller
+and Studio 5000 results start as `not-run`.
 
 ## Run the corresponding controller cases
 
