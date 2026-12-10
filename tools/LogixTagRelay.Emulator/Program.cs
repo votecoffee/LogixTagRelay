@@ -2,8 +2,11 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using LogixTagRelay;
 using LogixTagRelay.Emulation;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
+if (builder.Environment.WebRootFileProvider is NullFileProvider)
+    builder.Environment.WebRootFileProvider = new EmbeddedFileProvider(typeof(Program).Assembly, "LogixTagRelay.Emulator.wwwroot");
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 bool selfTest = builder.Configuration.GetValue<bool>("self-test");
 if (selfTest) builder.Logging.SetMinimumLevel(LogLevel.Warning);

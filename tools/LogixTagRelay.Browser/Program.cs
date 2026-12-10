@@ -6,8 +6,11 @@ using System.Text.Json.Serialization;
 using LogixTagRelay.Design;
 using LogixTagRelay.Logix;
 using LogixTagRelay;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
+if (builder.Environment.WebRootFileProvider is NullFileProvider)
+    builder.Environment.WebRootFileProvider = new EmbeddedFileProvider(typeof(Program).Assembly, "LogixTagRelay.Browser.wwwroot");
 bool selfTest = args.Contains("--self-test");
 builder.WebHost.UseUrls(selfTest ? "http://127.0.0.1:0" : "http://127.0.0.1:5274");
 if (selfTest) builder.Services.AddHostedService<BrowserSelfTest>();

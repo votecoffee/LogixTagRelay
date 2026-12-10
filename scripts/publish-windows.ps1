@@ -18,10 +18,9 @@ $programs = @(
     @{ Project = 'tools/LogixTagRelay.Emulator'; AppHost = 'LogixTagRelay.Emulator'; Name = 'LogixTagRelay.Emulator' }
     @{ Project = 'samples/EmulationDemo'; AppHost = 'EmulationDemo'; Name = 'LogixTagRelay.MotionDemo' }
 )
-$bundleTargets = Join-Path $PSScriptRoot 'WindowsStandalone.targets'
 $publishOptions = @('--configuration','Release','--runtime','win-x64','--self-contained','true',
     '--nologo','-v','quiet','-p:PublishSingleFile=true','-p:IncludeAllContentForSelfExtract=true',
-    '-p:EnableCompressionInSingleFile=true','-p:DebugType=embedded',"-p:CustomAfterMicrosoftCommonTargets=$bundleTargets")
+    '-p:EnableCompressionInSingleFile=true','-p:DebugType=embedded')
 foreach ($program in $programs) {
     $project = Join-Path $repo $program.Project
     $publish = Join-Path $build $program.Name
