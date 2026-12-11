@@ -51,7 +51,10 @@ public sealed record ContractProject(string Name, List<TagSelection> Selections,
     /// <param name="projectDirectory">Base directory for resolving a relative source L5X path.</param>
     public GeneratedBundle Generate(string? projectDirectory = null) => Generate(projectDirectory, scopedMemberTypes: false);
 
-    internal GeneratedBundle Generate(string? projectDirectory, bool scopedMemberTypes)
+    internal GeneratedBundle Generate(string? projectDirectory, bool scopedMemberTypes) =>
+        GenerateWithCatalog(projectDirectory, scopedMemberTypes).Bundle;
+
+    internal (GeneratedBundle Bundle, TagCatalog Catalog) GenerateWithCatalog(string? projectDirectory, bool scopedMemberTypes = false)
     {
         if (Version != 1 || Selections is null || Selections.Count == 0 || string.IsNullOrWhiteSpace(Name)) throw new FormatException("A version 1 named contract project with selections is required.");
         bool Identifier(string value) => Regex.IsMatch(value, "^[A-Za-z_][A-Za-z0-9_]*$") && !Keywords.Contains(value);
@@ -75,9 +78,9 @@ public sealed record ContractProject(string Name, List<TagSelection> Selections,
         string model = bundle.ModelCs.Replace(JsonSerializer.Serialize(bundle.Configuration.ToJson()), JsonSerializer.Serialize(config.ToJson()), StringComparison.Ordinal).Replace("namespace LogixTagRelay.Generated;", $"namespace {Namespace};", StringComparison.Ordinal)
             .Replace("class GeneratedTags :", $"class {ClassName} :", StringComparison.Ordinal)
             .Replace("public GeneratedTags()", $"public {ClassName}()", StringComparison.Ordinal);
-        return bundle with { ModelCs = model, Configuration = config,
+        return (bundle with { ModelCs = model, Configuration = config,
             RoutineL5x = IncludeImplicit ? L5xGenerator.Generate(config, ModuleName, revision) : "",
-            ModuleInstructions = bundle.ModuleInstructions.Replace("IP address: the PC NIC serving the adapter (not the PLC IP)", $"IP address: {PcAddress} (PC adapter NIC; not the PLC)", StringComparison.Ordinal) };
+            ModuleInstructions = bundle.ModuleInstructions.Replace("IP address: the PC NIC serving the adapter (not the PLC IP)", $"IP address: {PcAddress} (PC adapter NIC; not the PLC)", StringComparison.Ordinal) }, catalog!);
     }
     private static readonly HashSet<string> Keywords = new(("abstract as base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using virtual void volatile while record required file").Split(' '), StringComparer.Ordinal);
 }

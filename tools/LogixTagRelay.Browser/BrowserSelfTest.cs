@@ -65,7 +65,7 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
             matchingExport.EnsureSuccessStatusCode();
             var exportReport = JsonSerializer.Deserialize<ContractVerificationReport>(await matchingExport.Content.ReadAsStringAsync(ct), SyncConfiguration.Json)!;
             Check(exportReport.Baseline is null && exportReport.Export == new ExportVerificationSource("BrowserDemo", "35.03",
-                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)))) &&
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))), ExportVerificationStatus.Match) &&
                 exportReport.Findings.All(f => f.Unverified),
                 "offline verification accepts a matching L5X without a PLC address and records exactly which export was checked");
             var editedExport = System.Xml.Linq.XDocument.Parse(source);
@@ -77,7 +77,8 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
             using var driftExport = await VerifyExport(editedExport.ToString());
             driftExport.EnsureSuccessStatusCode();
             var driftReport = JsonSerializer.Deserialize<ContractVerificationReport>(await driftExport.Content.ReadAsStringAsync(ct), SyncConfiguration.Json)!;
-            Check(driftReport.Findings.Where(f => !f.Unverified).Select(f => (f.Path, f.Check)).ToHashSet().SetEquals(
+            Check(driftReport.Export?.Status == ExportVerificationStatus.Mismatch &&
+                driftReport.Findings.Where(f => !f.Unverified).Select(f => (f.Path, f.Check)).ToHashSet().SetEquals(
                 [("Nano", "Symbol"), ("ShortTime", "Type"), ("Double", "External access"), ("ApiAlive", "External access")]),
                 "offline verification reports removed tags, changed types and write access for data and heartbeat");
             using var badExport = await VerifyExport("<RSLogix5000Content>");

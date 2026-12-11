@@ -13,6 +13,30 @@ controller name, software revision, and SHA-256.
 The comparison reads the selected file locally. It leaves the contract's
 catalog in place. Live layout and permissions still require controller checks.
 
+### Verify an export from the command line
+
+Run the same comparison from the source checkout.
+
+```powershell
+dotnet run --project src/LogixTagRelay.Build -c Release -- verify-export path/to/contract.ltrx.json path/to/controller.l5x
+```
+
+From an installed `LogixTagRelay.Build` package, run `dotnet` with
+`tools/net8.0/any/LogixTagRelay.Build.dll` from the package directory and the
+same `verify-export` arguments. The project can embed a catalog or reference
+a source L5X. Relative references resolve beside the project file and any
+pinned SHA-256 must match.
+
+A completed comparison writes JSON to standard output, including the candidate
+export hash and `export.status`. Use the exit code to gate a script.
+
+| Exit code | Export status | Meaning |
+| --- | --- | --- |
+| 0 | `Match` | All mapped metadata checks supported by the L5X passed. |
+| 2 | `Mismatch` | The export contains at least one confirmed contract difference. |
+| 3 | `Incomplete` | Required metadata was unavailable, with zero confirmed differences. |
+| 1 | | An input or command failed. See the diagnostic on standard error. |
+
 ## Verify against the PLC
 
 Open a contract in the Contract Editor and fill in its PLC address and CIP

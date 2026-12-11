@@ -1,12 +1,11 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
-using LogixTagRelay;
-using LogixTagRelay.Design;
 
-internal sealed record VerifyContractRequest(JsonElement Project, NativeLayoutBaseline? Baseline);
+namespace LogixTagRelay.Design;
+
 internal sealed record NativeLayoutBaseline(int Version, string Gateway, string Route, string SchemaHash, Dictionary<string, string> Layout);
 internal sealed record VerificationFinding(string Path, string Check, string Expected, string Observed, bool Unverified = false);
-internal sealed record ExportVerificationSource(string Controller, string SoftwareRevision, string Sha256);
+internal enum ExportVerificationStatus { Match, Mismatch, Incomplete }
+internal sealed record ExportVerificationSource(string Controller, string SoftwareRevision, string Sha256, ExportVerificationStatus Status);
 internal sealed record ContractVerificationReport(int PathsChecked, List<VerificationFinding> Findings, NativeLayoutBaseline? Baseline)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -35,18 +34,26 @@ internal static class ContractVerification
     }
 
     internal static ContractVerificationReport Compare(SyncConfiguration config, TagCatalog expected, TagCatalog live,
-        NativeLayoutBaseline? baseline) => Compare(config, expected, live, baseline, null);
+        NativeLayoutBaseline? baseline) => Compare(config, expected, live, baseline, offline: false);
 
     internal static ContractVerificationReport CompareExport(SyncConfiguration config, TagCatalog expected, TagCatalog exported,
-        string sha256) => Compare(config, expected, exported, null, new(exported.Controller, exported.SoftwareRevision, sha256));
+        string sha256)
+    {
+        var report = Compare(config, expected, exported, null, offline: true);
+        var status = report.Findings.Any(f => !f.Unverified) ? ExportVerificationStatus.Mismatch
+            : report.Findings.Count > 0 ? ExportVerificationStatus.Incomplete : ExportVerificationStatus.Match;
+        report.Findings.Add(new("$contract", "Live metadata", "Controller layout and permissions",
+            "L5X describes the saved project. Use the live check for native layout.", Unverified: true));
+        return report with { Export = new(exported.Controller, exported.SoftwareRevision, sha256, status) };
+    }
 
     private static ContractVerificationReport Compare(SyncConfiguration config, TagCatalog expected, TagCatalog actual,
-        NativeLayoutBaseline? baseline, ExportVerificationSource? export)
+        NativeLayoutBaseline? baseline, bool offline)
     {
         ValidateBaseline(config, baseline);
         var requested = RequestedPaths(config);
         var requestedPaths = requested.ToHashSet(Paths);
-        var writable = export is null ? null : config.Fields.Where(f => f.CanWrite).Select(f => f.Path)
+        var writable = !offline ? null : config.Fields.Where(f => f.CanWrite).Select(f => f.Path)
             .Concat(new[] { config.Explicit?.MirrorTag, config.Explicit?.ResponseTag, config.Heartbeat?.Tag }.OfType<string>()).ToHashSet(Paths);
         var relevant = requested.Concat(requested.SelectMany(Ancestors)).ToHashSet(Paths);
         var priorLayout = baseline is null ? null : new Dictionary<string, string>(baseline.Layout, Paths);
@@ -63,11 +70,11 @@ internal static class ContractVerification
             if (Ancestors(node.Path).Any(unknown.Contains)) continue;
             if (!observations.TryGetValue(node.Path, out var observed))
             {
-                findings.Add(new(node.Path, "Symbol", node.DataType, export is null ? "Missing from controller discovery" : "Missing from L5X export"));
+                findings.Add(new(node.Path, "Symbol", node.DataType, offline ? "Missing from L5X export" : "Missing from controller discovery"));
                 unknown.Add(node.Path);
                 continue;
             }
-            if (observed.UnsupportedReason is { } reason && (export is null || reason != "ExternalAccess=None"))
+            if (observed.UnsupportedReason is { } reason && (!offline || reason != "ExternalAccess=None"))
             {
                 findings.Add(new(node.Path, "Metadata", node.DataType, reason, Unverified: true));
                 unknown.Add(node.Path);
@@ -93,12 +100,7 @@ internal static class ContractVerification
                 findings.Add(new(node.Path, "Native layout", previous, observed.NativeLayout ?? "Unavailable", observed.NativeLayout is null));
         }
 
-        if (export is not null)
-        {
-            findings.Add(new("$contract", "Live metadata", "Controller layout and permissions",
-                "L5X describes the saved project. Use the live check for native layout.", Unverified: true));
-            return new(requested.Length, findings, null) { Export = export };
-        }
+        if (offline) return new(requested.Length, findings, null);
 
         if (layout.Count > 0 && priorLayout is null)
             findings.Add(new("$contract", "Native layout", "Known-good controller layout", "No baseline supplied", Unverified: true));

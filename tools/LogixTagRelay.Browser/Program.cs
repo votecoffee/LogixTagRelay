@@ -211,6 +211,7 @@ sealed record WorkspaceModuleTemplate(string Filename, string Base64);
 sealed record WorkspaceContractRequest(JsonElement Project, WorkspaceModuleTemplate? ModuleTemplate);
 sealed record WorkspaceRequest(int WorkspaceVersion, List<WorkspaceContractRequest> Contracts);
 sealed record WorkspaceContract(ContractProject Project, GeneratedBundle Bundle, WorkspaceModuleTemplate? Template, ModuleTemplateInfo? TemplateInfo);
+internal sealed record VerifyContractRequest(JsonElement Project, NativeLayoutBaseline? Baseline);
 public sealed record OnlineRequest(string Gateway, string Route = "1,0", HeartbeatOptions? Heartbeat = null);
 public sealed record GenerateRequest(TagCatalog Catalog, List<TagSelection> Selections, bool Implicit = true, string ModuleName = "LogixRelay", string SoftwareRevision = "",
     int AssemblyBytes = 0, string? ModuleTemplateBase64 = null, string PcAddress = "192.168.1.200", ExplicitOptions? Explicit = null, ImplicitOptions? AssemblyOptions = null, string ProjectName = "Contract", string Namespace = "LogixTagRelay.Generated", string ClassName = "GeneratedTags", string Gateway = "192.168.1.10", string Route = "1,0", HeartbeatOptions? Heartbeat = null);
