@@ -4,7 +4,7 @@ A local NuGet feed is a folder of `.nupkg` files. Visual Studio can browse it an
 
 ## 1. Choose a feed folder
 
-You can point Visual Studio directly to the demo's `packages` folder or to `artifacts/packages` after building the repository's packages. Use **Install Local NuGet Feed.cmd** if you want a separate, reusable feed on your PC. It copies the available LogixTagRelay `.nupkg` files into `%LOCALAPPDATA%\LogixTagRelay\NuGetFeed`, prints the path, and leaves package source registration to you. The command is shipped alongside the repository's packaged output and is also available in `scripts/`.
+Extract the **local NuGet feed** ZIP from the [GitHub release](https://github.com/votecoffee/LogixTagRelay/releases/tag/v0.8.2-preview.1). Point Visual Studio to the extracted folder, the demo's `packages` folder, or `artifacts/packages` after building from source. **Install Local NuGet Feed.cmd** optionally copies the available `.nupkg` files into `%LOCALAPPDATA%\LogixTagRelay\NuGetFeed` and prints the path to register. The command is included in the feed ZIP and is also available in `scripts/`.
 
 With the command next to the `.nupkg` files, double-click it. From the repository root, you can also point it to the demo packages or choose a different feed folder.
 
@@ -26,7 +26,7 @@ For several developers, a shared folder can serve as the source. Register its pa
 
 1. In Solution Explorer, right-click the consuming project and choose **Manage NuGet Packages**.
 2. Select `LogixTagRelay Local` as **Package source**, open **Browse**, and check **Include prerelease**.
-3. Install `LogixTagRelay` and any transport packages you use. Match the version listed in the contract ZIP's `README.txt`. For the current preview, that version is `0.8.1-preview.1`.
+3. Install `LogixTagRelay` and any transport packages you use. Match the version listed in the contract ZIP's `README.txt`. For the current preview, that version is `0.8.2-preview.1`.
 4. Add the compiled contract DLL to the project using the [consumer manual](CONSUMER_MANUAL.md).
 
 Visual Studio restores these packages into its package cache as it builds your project. The local feed remains the source for future restores. [Install packages in Visual Studio](https://learn.microsoft.com/en-us/nuget/consume-packages/install-use-packages-visual-studio#find-and-install-a-package)

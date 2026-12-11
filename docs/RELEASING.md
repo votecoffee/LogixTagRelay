@@ -124,17 +124,21 @@ control. Verification does not require a NuGet publishing key.
 
 ## Windows tools download
 
-On Windows x64 with .NET SDK 8 or later, build the GitHub release ZIP with:
+On Windows x64 with .NET SDK 8 or later, verify the packages and build the
+two release archives.
 
 ~~~powershell
-./scripts/publish-windows.ps1
+./scripts/verify-release.ps1
+./scripts/publish-windows.ps1 -PackageDirectory ./artifacts/packages
 ~~~
 
 The script publishes the Contract Editor, PLC Emulator, and motion sample as
-self-contained executables, then writes the ZIP and SHA-256 under
-artifacts/windows. Use -OutputDirectory for a separate build. The script
-requires access to NuGet and the pinned upstream license files. Upload the ZIP
-and matching SHA-256 together to the versioned GitHub preview release.
+self-contained executables. With `-PackageDirectory`, it also creates a
+separate local NuGet feed archive with the matching packages and feed setup
+script. Archives and SHA-256 files go under `artifacts/windows`. Use
+`-OutputDirectory` for a separate build. The script requires access to NuGet
+and the pinned upstream license files. Upload both archives with their
+checksums to the versioned GitHub preview release.
 
 Verify the extracted executables from a separate folder. Open both loopback
 UIs, import Motion.L5X, download a compiled interface with the .NET SDK

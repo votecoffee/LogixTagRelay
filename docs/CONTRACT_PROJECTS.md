@@ -48,8 +48,8 @@ with these package references. [Local preview feed setup](LOCAL_NUGET_FEED.md)
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="LogixTagRelay" Version="0.8.1-preview.1" />
-  <PackageReference Include="LogixTagRelay.Build" Version="0.8.1-preview.1" PrivateAssets="all" />
+  <PackageReference Include="LogixTagRelay" Version="0.8.2-preview.1" />
+  <PackageReference Include="LogixTagRelay.Build" Version="0.8.2-preview.1" PrivateAssets="all" />
   <LogixContract Include="telemetry.ltrx.json" />
 </ItemGroup>
 ```

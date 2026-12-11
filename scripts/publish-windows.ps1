@@ -1,12 +1,26 @@
-param([string]$OutputDirectory)
+param([string]$OutputDirectory, [string]$PackageDirectory)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $repo 'artifacts/windows' }
+$OutputDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 $version = ([xml](Get-Content -Raw -LiteralPath (Join-Path $repo 'Directory.Build.props'))).Project.PropertyGroup.Version
 $name = "LogixTagRelay-$version-win-x64.zip"
 $zip = Join-Path $OutputDirectory $name
 if (Test-Path -LiteralPath $zip) { throw "$zip already exists. Specify a new output directory for a fresh build." }
+$feedZip = Join-Path $OutputDirectory "LogixTagRelay-$version-local-nuget.zip"
+$packages = @()
+if ($PackageDirectory) {
+    if (Test-Path -LiteralPath $feedZip) { throw "$feedZip already exists. Specify a new output directory for a fresh build." }
+    $ids = @('LogixTagRelay','LogixTagRelay.Build','LogixTagRelay.Design','LogixTagRelay.Emulation','LogixTagRelay.Logix','LogixTagRelay.Opener')
+    $packages = foreach ($id in $ids) {
+        $library = Join-Path $PackageDirectory "$id.$version.nupkg"
+        if (!(Test-Path -LiteralPath $library -PathType Leaf)) { throw "Missing $library. Run release verification first." }
+        Get-Item -LiteralPath $library
+        $symbols = Join-Path $PackageDirectory "$id.$version.snupkg"
+        if (Test-Path -LiteralPath $symbols -PathType Leaf) { Get-Item -LiteralPath $symbols }
+    }
+}
 
 $build = Join-Path $OutputDirectory ('build-' + [Guid]::NewGuid().ToString('N'))
 $stage = Join-Path $build 'release'
@@ -20,7 +34,7 @@ $programs = @(
 )
 $publishOptions = @('--configuration','Release','--runtime','win-x64','--self-contained','true',
     '--nologo','-v','quiet','-p:PublishSingleFile=true','-p:IncludeAllContentForSelfExtract=true',
-    '-p:EnableCompressionInSingleFile=true','-p:DebugType=embedded')
+    '-p:EnableCompressionInSingleFile=true','-p:DebugType=embedded','-p:ContinuousIntegrationBuild=true')
 foreach ($program in $programs) {
     $project = Join-Path $repo $program.Project
     $publish = Join-Path $build $program.Name
@@ -74,7 +88,10 @@ The executable files are unsigned previews. Verify the ZIP against its published
 Contract Editor
   Run LogixTagRelay.ContractEditor.exe and open http://127.0.0.1:5274.
   Add a contract and load Motion.L5X to try selecting tags without a controller.
+  Verify contract against PLC compares the selection with read-only controller metadata.
+  Use a known-good observed layout JSON to compare native UDT offsets.
   Download interface requires a .NET SDK with .NET 8 targeting support to compile the DLL.
+  To reference the result in Visual Studio, use the matching local NuGet ZIP from the release.
 
 PLC emulator and motion demo
   Run LogixTagRelay.Emulator.exe and open http://127.0.0.1:5275.
@@ -88,8 +105,33 @@ https://github.com/votecoffee/LogixTagRelay
 "@ | Set-Content -LiteralPath (Join-Path $stage 'START HERE.txt') -Encoding utf8
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::NoCompression, $false)
-$hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $name" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
-Write-Output "Built $zip"
-Write-Output "SHA-256 $hash"
+function Write-ReleaseArchive([string]$Source, [string]$Destination) {
+    [IO.Compression.ZipFile]::CreateFromDirectory($Source, $Destination, [IO.Compression.CompressionLevel]::NoCompression, $false)
+    $hash = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  $([IO.Path]::GetFileName($Destination))" | Set-Content -LiteralPath "$Destination.sha256" -Encoding ascii
+    Write-Output "Built $Destination"
+    Write-Output "SHA-256 $hash"
+}
+
+Write-ReleaseArchive $stage $zip
+if ($PackageDirectory) {
+    $feed = Join-Path $build 'local-nuget'
+    New-Item -ItemType Directory -Path $feed | Out-Null
+    foreach ($package in $packages) { Copy-Item -LiteralPath $package.FullName -Destination $feed }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install Local NuGet Feed.cmd'),(Join-Path $PSScriptRoot 'Install-LocalNuGetFeed.ps1') -Destination $feed
+    Copy-Item -LiteralPath (Join-Path $repo 'LICENSE'),(Join-Path $repo 'THIRD_PARTY_NOTICES.md') -Destination $feed
+    @"
+LogixTagRelay $version local NuGet feed
+
+Extract the ZIP to a folder. In Visual Studio, add that folder under Tools > Options >
+NuGet Package Manager > Package Sources. Use Manage NuGet Packages with prereleases
+enabled to install the packages for your project. Keep nuget.org or your approved
+dependency source enabled for third-party packages.
+
+Install Local NuGet Feed.cmd optionally copies the .nupkg files to your reusable
+LogixTagRelay feed under LocalAppData and prints the path to register.
+
+https://github.com/votecoffee/LogixTagRelay/blob/main/docs/LOCAL_NUGET_FEED.md
+"@ | Set-Content -LiteralPath (Join-Path $feed 'START HERE.txt') -Encoding utf8
+    Write-ReleaseArchive $feed $feedZip
+}
