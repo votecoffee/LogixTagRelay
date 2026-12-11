@@ -73,7 +73,7 @@ The app uses the `LogixTagRelay.Emulation` NuGet package and a generated tag cla
 ```powershell
 $relayRepo = Read-Host 'Path to the LogixTagRelay repository'
 dotnet new console --name MotionClient --framework net8.0 --no-restore
-dotnet add .\MotionClient\MotionClient.csproj package LogixTagRelay.Emulation --version 0.8.2-preview.1 --no-restore
+dotnet add .\MotionClient\MotionClient.csproj package LogixTagRelay.Emulation --version 0.8.2-preview.2 --no-restore
 Copy-Item -LiteralPath (Join-Path $relayRepo 'samples/EmulationDemo/GeneratedTags.g.cs') `
     -Destination .\MotionClient
 dotnet restore .\MotionClient\MotionClient.csproj

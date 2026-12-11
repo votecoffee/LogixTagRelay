@@ -88,6 +88,7 @@ The executable files are unsigned previews. Verify the ZIP against its published
 Contract Editor
   Run LogixTagRelay.ContractEditor.exe and open http://127.0.0.1:5274.
   Add a contract and load Motion.L5X to try selecting tags without a controller.
+  Expand Verify contract and use Compare L5X export for an offline comparison.
   Verify contract against PLC compares the selection with read-only controller metadata.
   Use a known-good observed layout JSON to compare native UDT offsets.
   Download interface requires a .NET SDK with .NET 8 targeting support to compile the DLL.

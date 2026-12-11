@@ -6,11 +6,11 @@ C# access to Logix PLC tags through generated, strongly typed contracts. Browse 
 and UDTs, generate C#/JSON and PLC imports, then synchronize through explicit messaging,
 implicit I/O, or a local memory emulator.
 
-**[Download for Windows x64](https://github.com/votecoffee/LogixTagRelay/releases/download/v0.8.2-preview.1/LogixTagRelay-0.8.2-preview.1-win-x64.zip)** · [SHA-256](https://github.com/votecoffee/LogixTagRelay/releases/download/v0.8.2-preview.1/LogixTagRelay-0.8.2-preview.1-win-x64.zip.sha256)
+**[Download for Windows x64](https://github.com/votecoffee/LogixTagRelay/releases/download/v0.8.2-preview.2/LogixTagRelay-0.8.2-preview.2-win-x64.zip)** · [SHA-256](https://github.com/votecoffee/LogixTagRelay/releases/download/v0.8.2-preview.2/LogixTagRelay-0.8.2-preview.2-win-x64.zip.sha256)
 
 ![LogixTagRelay Contract Editor with an imported Motion UDT and direction controls](docs/assets/contract-editor.png)
 
-**0.8.2-preview.1.** Local and emulator checks are available. Real PLC communication
+**0.8.2-preview.2.** Local and emulator checks are available. Real PLC communication
 and Studio 5000 import acceptance remain unverified; see [validation](docs/VALIDATION.md).
 
 ## Table of Contents
@@ -55,7 +55,7 @@ git clone --recurse-submodules https://github.com/votecoffee/LogixTagRelay.git
 cd LogixTagRelay
 ```
 
-Extract the [local NuGet feed](https://github.com/votecoffee/LogixTagRelay/releases/download/v0.8.2-preview.1/LogixTagRelay-0.8.2-preview.1-local-nuget.zip)
+Extract the [local NuGet feed](https://github.com/votecoffee/LogixTagRelay/releases/download/v0.8.2-preview.2/LogixTagRelay-0.8.2-preview.2-local-nuget.zip)
 and register the folder in Visual Studio, or build the packages from source.
 Keep nuget.org or your approved source enabled for third-party dependencies.
 

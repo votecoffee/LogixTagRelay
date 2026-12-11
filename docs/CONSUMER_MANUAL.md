@@ -6,7 +6,7 @@ Use an existing .NET 8 or later project. Install the reusable LogixTagRelay pack
 
 The NuGets contain the software that runs the contract. Your contract contains the generated tag types and configuration for the PLC tags you selected. The interface ZIP ships your contract as `LogixTagRelay.Contracts.dll`.
 
-Add a local package source once, then install the packages through **Manage NuGet Packages** in the consuming project. Use the version listed in the ZIP's `README.txt` (`0.8.2-preview.1` for the current preview). [Set up a local NuGet feed](LOCAL_NUGET_FEED.md)
+Add a local package source once, then install the packages through **Manage NuGet Packages** in the consuming project. Use the version listed in the ZIP's `README.txt` (`0.8.2-preview.2` for the current preview). [Set up a local NuGet feed](LOCAL_NUGET_FEED.md)
 
 | Package | Install when |
 | --- | --- |
