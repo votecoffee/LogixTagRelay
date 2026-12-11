@@ -6,9 +6,12 @@ Open a contract in the Contract Editor and expand **Verify contract**. Choose
 an updated controller L5X under **L5X export to compare**, then select
 **Compare L5X export**. This checks the mapped tags and controls for missing
 paths, type changes, array dimensions, STRING capacity, and insufficient
-declared external access. Use an export that contains the mapped programs,
-tags, and UDT definitions. The downloaded report identifies the export by
-controller name, software revision, and SHA-256.
+declared external access. Whole-UDT selections also report added members and
+changes in declaration order, including inside nested UDTs and arrays. An
+individual member selection is checked independently of its unselected siblings.
+Use an export that contains the mapped programs, tags, and UDT definitions.
+The downloaded report identifies the export by controller name, software
+revision, and SHA-256.
 
 The comparison reads the selected file locally. It leaves the contract's
 catalog in place. Live layout and permissions still require controller checks.

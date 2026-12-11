@@ -214,10 +214,22 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
         var export = ContractVerification.CompareExport(config, catalog, catalog with
         {
             Tags = [motor, recipe with { StringCapacity = 20, Access = "Read Only" }, samples with { Dimensions = [2] }]
-        }, new string('A', 64));
+        }, project.Selections, new string('A', 64));
         check(export.Findings.Where(f => !f.Unverified).Select(f => (f.Path, f.Check)).ToHashSet().SetEquals(
             [("Recipe", "STRING capacity"), ("Samples", "Array shape")]),
             "offline verification catches STRING and array drift and accepts reduced permissions for a read-only selection");
+        var serviceMode = new TagNode("ServiceMode", "Motor.ServiceMode", "BOOL", "Read Only", []);
+        var revised = catalog with { Tags = [motor with { Children = [second, first, serviceMode] }, recipe, samples] };
+        var changedMembers = ContractVerification.CompareExport(config, catalog, revised, project.Selections, new string('C', 64));
+        check(changedMembers.Export?.Status == ExportVerificationStatus.Mismatch &&
+            changedMembers.Findings.Where(f => !f.Unverified).Select(f => (f.Path, f.Check)).ToHashSet().SetEquals(
+                [("Motor.ServiceMode", "Added UDT member"), ("Motor", "UDT member order")]),
+            "offline verification detects additions and relative member order changes for a whole UDT");
+        var single = project with { Selections = [new("Motor.First", Direction.Bidirectional)] };
+        var unaffectedLeaf = ContractVerification.CompareExport(single.Generate().Configuration, catalog, revised, single.Selections,
+            new string('C', 64));
+        check(unaffectedLeaf.Export?.Status == ExportVerificationStatus.Match,
+            "offline verification ignores changes to unselected siblings of an individually selected member");
         var controls = new[]
         {
             new TagNode("Trigger", "Trigger", "DINT", "Read Only", []),
@@ -233,7 +245,7 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
         var lockedReply = ContractVerification.CompareExport(triggered, triggerCatalog, triggerCatalog with
         {
             Tags = [..catalog.Tags, controls[0], controls[1] with { Access = "Read Only" }, controls[2] with { Access = "Read Only" }]
-        }, new string('B', 64));
+        }, project.Selections, new string('B', 64));
         check(lockedReply.Findings.Where(f => !f.Unverified).Select(f => (f.Path, f.Check)).ToHashSet().SetEquals(
             [("Handled", "External access"), ("Response", "External access")]),
             "offline verification requires writable trigger replies and accepts a read-only trigger");

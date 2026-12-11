@@ -38,7 +38,8 @@ try
         using var source = File.OpenRead(candidateFile);
         var candidate = L5xCatalog.Read(source);
         source.Position = 0;
-        var report = ContractVerification.CompareExport(bundle.Configuration, expected, candidate, Convert.ToHexString(SHA256.HashData(source)));
+        var report = ContractVerification.CompareExport(bundle.Configuration, expected, candidate, project.Selections,
+            Convert.ToHexString(SHA256.HashData(source)));
         Console.WriteLine(JsonSerializer.Serialize(report, SyncConfiguration.Json));
         return report.Export!.Status switch
         {

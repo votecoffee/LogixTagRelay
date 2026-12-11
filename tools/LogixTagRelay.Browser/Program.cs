@@ -61,7 +61,7 @@ app.MapPost("/api/verify-export", async (HttpRequest request, CancellationToken 
     using var source = file.OpenReadStream();
     var hash = Convert.ToHexString(await SHA256.HashDataAsync(source, cancellationToken));
     using var input = file.OpenReadStream();
-    return Results.Json(ContractVerification.CompareExport(config, project.Catalog, L5xCatalog.Read(input), hash));
+    return Results.Json(ContractVerification.CompareExport(config, project.Catalog, L5xCatalog.Read(input), project.Selections, hash));
 });
 app.MapGet("/api/image-layout", () => Results.Json(new
 {

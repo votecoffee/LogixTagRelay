@@ -34,12 +34,12 @@ internal static class ContractVerification
     }
 
     internal static ContractVerificationReport Compare(SyncConfiguration config, TagCatalog expected, TagCatalog live,
-        NativeLayoutBaseline? baseline) => Compare(config, expected, live, baseline, offline: false);
+        NativeLayoutBaseline? baseline) => Compare(config, expected, live, baseline, null);
 
     internal static ContractVerificationReport CompareExport(SyncConfiguration config, TagCatalog expected, TagCatalog exported,
-        string sha256)
+        IReadOnlyList<TagSelection> selections, string sha256)
     {
-        var report = Compare(config, expected, exported, null, offline: true);
+        var report = Compare(config, expected, exported, null, selections.Select(selection => selection.Path).ToHashSet(Paths));
         var status = report.Findings.Any(f => !f.Unverified) ? ExportVerificationStatus.Mismatch
             : report.Findings.Count > 0 ? ExportVerificationStatus.Incomplete : ExportVerificationStatus.Match;
         report.Findings.Add(new("$contract", "Live metadata", "Controller layout and permissions",
@@ -48,9 +48,10 @@ internal static class ContractVerification
     }
 
     private static ContractVerificationReport Compare(SyncConfiguration config, TagCatalog expected, TagCatalog actual,
-        NativeLayoutBaseline? baseline, bool offline)
+        NativeLayoutBaseline? baseline, HashSet<string>? exportSelections)
     {
         ValidateBaseline(config, baseline);
+        bool offline = exportSelections is not null;
         var requested = RequestedPaths(config);
         var requestedPaths = requested.ToHashSet(Paths);
         var writable = !offline ? null : config.Fields.Where(f => f.CanWrite).Select(f => f.Path)
@@ -88,12 +89,16 @@ internal static class ContractVerification
             }
             string expectedType = node.AtomicType?.ToString() ?? node.DataType;
             string observedType = observed.AtomicType?.ToString() ?? observed.DataType;
-            if (!Paths.Equals(expectedType, observedType))
+            bool sameType = Paths.Equals(expectedType, observedType);
+            if (!sameType)
                 findings.Add(new(node.Path, "Type", expectedType, observedType));
             if (node.IsArray != observed.IsArray || node.IsArray && !node.ArrayDimensions.SequenceEqual(observed.ArrayDimensions))
                 findings.Add(new(node.Path, "Array shape", Shape(node), Shape(observed)));
             if (node.StringCapacity != observed.StringCapacity)
                 findings.Add(new(node.Path, "STRING capacity", node.StringCapacity.ToString(), observed.StringCapacity.ToString()));
+            if (exportSelections is not null && sameType && !node.IsArray && !observed.IsArray && node.Children.Count > 0 &&
+                (exportSelections.Contains(node.Path) || Ancestors(node.Path).Any(exportSelections.Contains)))
+                CompareMembers(node, observed, findings);
             if (observed.NativeLayout is not null) layout.Add(node.Path, observed.NativeLayout);
             if (priorLayout?.TryGetValue(node.Path, out var previous) == true &&
                 !string.Equals(previous, observed.NativeLayout, StringComparison.Ordinal))
@@ -114,6 +119,20 @@ internal static class ContractVerification
             ? new NativeLayoutBaseline(1, config.Gateway, config.Route, config.SchemaHash, layout)
             : null;
         return new(requested.Length, findings, captured);
+    }
+
+    private static void CompareMembers(TagNode expected, TagNode observed, List<VerificationFinding> findings)
+    {
+        var savedPaths = expected.Children.Select(child => child.Path).ToHashSet(Paths);
+        var actualPaths = observed.Children.Select(child => child.Path).ToHashSet(Paths);
+        foreach (var child in observed.Children.Where(child => !savedPaths.Contains(child.Path)))
+            findings.Add(new(child.Path, "Added UDT member", "Absent from the saved selection", child.DataType));
+
+        // Added and removed children have separate findings. Compare the relative order of common members.
+        var savedOrder = expected.Children.Select(child => child.Path).Where(actualPaths.Contains).ToArray();
+        var actualOrder = observed.Children.Select(child => child.Path).Where(savedPaths.Contains).ToArray();
+        if (!savedOrder.SequenceEqual(actualOrder, Paths))
+            findings.Add(new(expected.Path, "UDT member order", string.Join(", ", savedOrder), string.Join(", ", actualOrder)));
     }
 
     private static IEnumerable<string> Ancestors(string path)
