@@ -84,8 +84,10 @@ dotnet run --project tools/LogixTagRelay.Browser -c Release
 Open <http://127.0.0.1:5274>, add a contract and load an L5X export. Select tags,
 entire UDTs or array elements and choose their access mode.
 
-Use [Verify contract against PLC](docs/CONTRACT_PROJECTS.md#verify-against-the-plc)
-to compare the selection with live metadata and a saved native layout baseline.
+The editor can compare the selection with an updated L5X export before
+connecting. It can also check live metadata against a saved native layout
+baseline. [L5X comparison](docs/CONTRACT_PROJECTS.md#compare-with-an-l5x-export) ·
+[Live verification](docs/CONTRACT_PROJECTS.md#verify-against-the-plc)
 
 | Mode | PLC updates | App edits |
 | --- | --- | --- |

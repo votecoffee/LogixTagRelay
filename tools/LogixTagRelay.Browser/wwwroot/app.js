@@ -174,7 +174,7 @@ function editContract(includeImplicit, entry) {
   };
   for (const [id, value] of Object.entries(values)) $(id).value = value;
   $('file').value = $('module-file').value = '';
-  $('verification-baseline').value = '';
+  $('verification-baseline').value = $('verification-export').value = '';
   $('verification').open = false;
   clearVerification();
   $('editor-title').textContent = `${entry ? 'Edit' : 'New'} ${kind.toLowerCase()} contract`;
@@ -451,7 +451,7 @@ $('back').onclick = $('back-bottom').onclick = () => {
 $('editor-actions').oninput = event => {
   if (['filter', 'catalog-source'].includes(event.target.id)) return;
   clearVerification();
-  if (event.target.id !== 'verification-baseline') draft.dirty = true;
+  if (!['verification-baseline', 'verification-export'].includes(event.target.id)) draft.dirty = true;
 };
 $('catalog-source').onchange = showCatalogSource;
 $('trigger-tag').addEventListener('input', showTriggerSettings);
@@ -478,17 +478,12 @@ function clearVerification() {
   $('verification-layout').hidden = true;
 }
 
-$('verify-contract').onclick = () => action('Reading PLC metadata…', async () => {
-  clearVerification();
-  const project = projectSettings();
-  if (!project.gateway) throw new Error('Enter the PLC address first.');
-  const file = $('verification-baseline').files[0];
-  const baseline = file ? JSON.parse(await file.text()) : null;
-  const result = await (await post('/api/verify-contract', { project, baseline })).json();
+function showVerification(result) {
   draft.verification = result;
   const mismatches = result.findings.filter(finding => !finding.unverified).length;
   const unverified = result.findings.length - mismatches;
-  const summary = `Checked ${result.pathsChecked} mapped paths and controls. ${mismatches} mismatches, ${unverified} unverified checks.`;
+  const source = result.export ? `L5X for ${result.export.controller}` : 'Live PLC';
+  const summary = `${source} comparison checked ${result.pathsChecked} mapped paths and controls. ${mismatches} mismatches, ${unverified} unverified checks.`;
   const list = $('verification-findings');
   list.replaceChildren(...result.findings.slice(0, 100).map(finding => element('li',
     `${finding.unverified ? 'Unverified' : 'Mismatch'} · ${finding.path} · ${finding.check} · expected ${finding.expected} · observed ${finding.observed}`)));
@@ -498,6 +493,25 @@ $('verify-contract').onclick = () => action('Reading PLC metadata…', async () 
   $('verification-download').hidden = false;
   $('verification-layout').hidden = !result.baseline;
   return summary;
+}
+
+$('verify-export').onclick = () => action('Comparing L5X export…', async () => {
+  clearVerification();
+  const file = $('verification-export').files[0];
+  if (!file) throw new Error('Choose an L5X export to compare.');
+  const form = new FormData();
+  form.append('project', JSON.stringify(projectSettings()));
+  form.append('file', file);
+  return showVerification(await (await post('/api/verify-export', form)).json());
+});
+
+$('verify-contract').onclick = () => action('Reading PLC metadata…', async () => {
+  clearVerification();
+  const project = projectSettings();
+  if (!project.gateway) throw new Error('Enter the PLC address first.');
+  const file = $('verification-baseline').files[0];
+  const baseline = file ? JSON.parse(await file.text()) : null;
+  return showVerification(await (await post('/api/verify-contract', { project, baseline })).json());
 });
 
 $('verification-download').onclick = () => action('Preparing verification report…', () => {

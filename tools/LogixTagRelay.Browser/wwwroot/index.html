@@ -117,8 +117,12 @@
           <div id="catalog" class="catalog"></div>
         </section>
         <details class="card" id="verification">
-          <summary>Verify contract against PLC</summary>
-          <p>Read live tag metadata using the PLC address and CIP route above. Add a known-good layout file to compare native UDT offsets.</p>
+          <summary>Verify contract</summary>
+          <label>L5X export to compare <input id="verification-export" type="file" accept=".l5x,.xml"></label>
+          <div class="actions">
+            <button id="verify-export" type="button" class="secondary">Compare L5X export</button>
+          </div>
+          <p>For live metadata, use the PLC address and CIP route above. Add a known-good layout file to compare native UDT offsets.</p>
           <label>Known-good layout JSON (optional) <input id="verification-baseline" type="file" accept=".json"></label>
           <div class="actions">
             <button id="verify-contract" type="button" class="secondary">Verify contract against PLC</button>

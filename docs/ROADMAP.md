@@ -11,6 +11,8 @@
 2. **Read-only contract verification.** The [Contract Editor check](CONTRACT_PROJECTS.md#verify-against-the-plc)
    compares the selection with fresh controller metadata and can use a
    known-good live layout to detect changes that preserve total byte count.
+   [L5X comparison](CONTRACT_PROJECTS.md#compare-with-an-l5x-export) checks
+   the mapped schema and declared access before a controller connection.
 3. **Per-tag read quality.** [Session diagnostics](HOSTING_AND_RECOVERY.md#unified-diagnostics)
    and the motion demo expose each tag's last successful observation and latest
    read error. Tests cover addressed explicit faults and stale implicit images.

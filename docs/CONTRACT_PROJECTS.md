@@ -1,12 +1,26 @@
 # Contract projects
 
+## Compare with an L5X export
+
+Open a contract in the Contract Editor and expand **Verify contract**. Choose
+an updated controller L5X under **L5X export to compare**, then select
+**Compare L5X export**. This checks the mapped tags and controls for missing
+paths, type changes, array dimensions, STRING capacity, and insufficient
+declared external access. Use an export that contains the mapped programs,
+tags, and UDT definitions. The downloaded report identifies the export by
+controller name, software revision, and SHA-256.
+
+The comparison reads the selected file locally. It leaves the contract's
+catalog in place. Live layout and permissions still require controller checks.
+
 ## Verify against the PLC
 
-Open a contract in the Contract Editor, fill in its PLC address and CIP route,
-and expand **Verify contract against PLC**. The read-only check compares the
-selected tag paths and controls with the controller's current symbol and
-template metadata. It reports missing tags, type, array shape, and STRING
-capacity differences. The report identifies metadata it could not verify.
+Open a contract in the Contract Editor and fill in its PLC address and CIP
+route. Expand **Verify contract** and select **Verify contract against PLC**.
+The read-only check compares selected tag paths and controls with the
+controller's current symbol and template metadata. The report covers missing
+tags, type changes, array shape, and STRING capacity, and identifies metadata
+the check could not verify.
 
 Use **Download observed layout** from a known-good controller. Supply that
 JSON on a later check to compare native UDT sizes, member offsets, and packed

@@ -22,7 +22,8 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
             using var http = new HttpClient { BaseAddress = new(server.Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
             string page = await http.GetStringAsync("/", ct);
             Check(page.Contains("explicit-contracts") && page.Contains("implicit-contracts") && page.Contains("project-save-bottom") &&
-                page.Contains("back-bottom") && page.Contains("interface-download") && page.Contains("verify-contract"),
+                page.Contains("back-bottom") && page.Contains("interface-download") && page.Contains("verify-contract") &&
+                page.Contains("verify-export"),
                 "contract workspace and editor controls are served");
             CheckVerification(Check);
             http.DefaultRequestHeaders.Add("X-LogixTagRelay", "browser");
@@ -53,6 +54,34 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
             Check(rejectBaseline.StatusCode == HttpStatusCode.BadRequest &&
                 (await rejectBaseline.Content.ReadAsStringAsync(ct)).Contains("different contract or PLC route"),
                 "contract verification rejects a foreign layout before discovery");
+            async Task<HttpResponseMessage> VerifyExport(string xml)
+            {
+                using var upload = new MultipartFormDataContent();
+                upload.Add(new StringContent((project with { Gateway = "" }).ToJson()), "project");
+                upload.Add(new StringContent(xml), "file", "comparison.L5X");
+                return await http.PostAsync("api/verify-export", upload, ct);
+            }
+            using var matchingExport = await VerifyExport(source);
+            matchingExport.EnsureSuccessStatusCode();
+            var exportReport = JsonSerializer.Deserialize<ContractVerificationReport>(await matchingExport.Content.ReadAsStringAsync(ct), SyncConfiguration.Json)!;
+            Check(exportReport.Baseline is null && exportReport.Export == new ExportVerificationSource("BrowserDemo", "35.03",
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)))) &&
+                exportReport.Findings.All(f => f.Unverified),
+                "offline verification accepts a matching L5X without a PLC address and records exactly which export was checked");
+            var editedExport = System.Xml.Linq.XDocument.Parse(source);
+            var tags = editedExport.Descendants("Tag").ToDictionary(t => t.Attribute("Name")!.Value);
+            tags["Nano"].Remove();
+            tags["ShortTime"].SetAttributeValue("DataType", "DINT");
+            tags["Double"].SetAttributeValue("ExternalAccess", "Read Only");
+            tags["ApiAlive"].SetAttributeValue("ExternalAccess", "None");
+            using var driftExport = await VerifyExport(editedExport.ToString());
+            driftExport.EnsureSuccessStatusCode();
+            var driftReport = JsonSerializer.Deserialize<ContractVerificationReport>(await driftExport.Content.ReadAsStringAsync(ct), SyncConfiguration.Json)!;
+            Check(driftReport.Findings.Where(f => !f.Unverified).Select(f => (f.Path, f.Check)).ToHashSet().SetEquals(
+                [("Nano", "Symbol"), ("ShortTime", "Type"), ("Double", "External access"), ("ApiAlive", "External access")]),
+                "offline verification reports removed tags, changed types and write access for data and heartbeat");
+            using var badExport = await VerifyExport("<RSLogix5000Content>");
+            Check(badExport.StatusCode == HttpStatusCode.BadRequest, "malformed L5X produces a reviewable error");
             var linked = project with
             {
                 Catalog = null, SourceL5x = "demo.L5X",
@@ -181,5 +210,31 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
         check(unavailable.Baseline is null && unavailable.Findings.All(f => f.Unverified) &&
             unavailable.Findings.Any(f => f.Path == "Motor" && f.Check == "Metadata"),
             "unavailable template metadata does not masquerade as member removal or a fresh layout baseline");
+        var export = ContractVerification.CompareExport(config, catalog, catalog with
+        {
+            Tags = [motor, recipe with { StringCapacity = 20, Access = "Read Only" }, samples with { Dimensions = [2] }]
+        }, new string('A', 64));
+        check(export.Findings.Where(f => !f.Unverified).Select(f => (f.Path, f.Check)).ToHashSet().SetEquals(
+            [("Recipe", "STRING capacity"), ("Samples", "Array shape")]),
+            "offline verification catches STRING and array drift and accepts reduced permissions for a read-only selection");
+        var controls = new[]
+        {
+            new TagNode("Trigger", "Trigger", "DINT", "Read Only", []),
+            new TagNode("Handled", "Handled", "DINT", "Read/Write", []),
+            new TagNode("Response", "Response", "DINT", "Read/Write", [])
+        };
+        var triggerCatalog = catalog with { Tags = [..catalog.Tags, ..controls] };
+        var triggered = (project with
+        {
+            Catalog = triggerCatalog,
+            Explicit = new(TriggerTag: "Trigger", HandledTriggerTag: "Handled", ResponseTag: "Response")
+        }).Generate().Configuration;
+        var lockedReply = ContractVerification.CompareExport(triggered, triggerCatalog, triggerCatalog with
+        {
+            Tags = [..catalog.Tags, controls[0], controls[1] with { Access = "Read Only" }, controls[2] with { Access = "Read Only" }]
+        }, new string('B', 64));
+        check(lockedReply.Findings.Where(f => !f.Unverified).Select(f => (f.Path, f.Check)).ToHashSet().SetEquals(
+            [("Handled", "External access"), ("Response", "External access")]),
+            "offline verification requires writable trigger replies and accepts a read-only trigger");
     }
 }

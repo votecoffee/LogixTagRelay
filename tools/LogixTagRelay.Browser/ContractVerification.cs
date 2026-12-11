@@ -1,11 +1,17 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using LogixTagRelay;
 using LogixTagRelay.Design;
 
 internal sealed record VerifyContractRequest(JsonElement Project, NativeLayoutBaseline? Baseline);
 internal sealed record NativeLayoutBaseline(int Version, string Gateway, string Route, string SchemaHash, Dictionary<string, string> Layout);
 internal sealed record VerificationFinding(string Path, string Check, string Expected, string Observed, bool Unverified = false);
-internal sealed record ContractVerificationReport(int PathsChecked, List<VerificationFinding> Findings, NativeLayoutBaseline? Baseline);
+internal sealed record ExportVerificationSource(string Controller, string SoftwareRevision, string Sha256);
+internal sealed record ContractVerificationReport(int PathsChecked, List<VerificationFinding> Findings, NativeLayoutBaseline? Baseline)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ExportVerificationSource? Export { get; init; }
+}
 
 internal static class ContractVerification
 {
@@ -29,15 +35,24 @@ internal static class ContractVerification
     }
 
     internal static ContractVerificationReport Compare(SyncConfiguration config, TagCatalog expected, TagCatalog live,
-        NativeLayoutBaseline? baseline)
+        NativeLayoutBaseline? baseline) => Compare(config, expected, live, baseline, null);
+
+    internal static ContractVerificationReport CompareExport(SyncConfiguration config, TagCatalog expected, TagCatalog exported,
+        string sha256) => Compare(config, expected, exported, null, new(exported.Controller, exported.SoftwareRevision, sha256));
+
+    private static ContractVerificationReport Compare(SyncConfiguration config, TagCatalog expected, TagCatalog actual,
+        NativeLayoutBaseline? baseline, ExportVerificationSource? export)
     {
         ValidateBaseline(config, baseline);
         var requested = RequestedPaths(config);
+        var requestedPaths = requested.ToHashSet(Paths);
+        var writable = export is null ? null : config.Fields.Where(f => f.CanWrite).Select(f => f.Path)
+            .Concat(new[] { config.Explicit?.MirrorTag, config.Explicit?.ResponseTag, config.Heartbeat?.Tag }.OfType<string>()).ToHashSet(Paths);
         var relevant = requested.Concat(requested.SelectMany(Ancestors)).ToHashSet(Paths);
         var priorLayout = baseline is null ? null : new Dictionary<string, string>(baseline.Layout, Paths);
         var saved = Flatten(expected.Tags).Where(n => relevant.Contains(n.Path)).ToArray();
         var savedPaths = saved.Select(n => n.Path).ToHashSet(Paths);
-        var observations = Flatten(live.Tags).Where(n => relevant.Contains(n.Path)).ToDictionary(n => n.Path, Paths);
+        var observations = Flatten(actual.Tags).Where(n => relevant.Contains(n.Path)).ToDictionary(n => n.Path, Paths);
         var layout = new Dictionary<string, string>(Paths);
         var findings = new List<VerificationFinding>();
         var unknown = new HashSet<string>(Paths);
@@ -48,15 +63,21 @@ internal static class ContractVerification
             if (Ancestors(node.Path).Any(unknown.Contains)) continue;
             if (!observations.TryGetValue(node.Path, out var observed))
             {
-                findings.Add(new(node.Path, "Symbol", node.DataType, "Missing from controller discovery"));
+                findings.Add(new(node.Path, "Symbol", node.DataType, export is null ? "Missing from controller discovery" : "Missing from L5X export"));
                 unknown.Add(node.Path);
                 continue;
             }
-            if (observed.UnsupportedReason is { } reason)
+            if (observed.UnsupportedReason is { } reason && (export is null || reason != "ExternalAccess=None"))
             {
                 findings.Add(new(node.Path, "Metadata", node.DataType, reason, Unverified: true));
                 unknown.Add(node.Path);
                 continue;
+            }
+            if (writable is not null && requestedPaths.Contains(node.Path))
+            {
+                bool needsWrite = writable.Contains(node.Path);
+                if (observed.Access != "Read/Write" && (needsWrite || observed.Access != "Read Only"))
+                    findings.Add(new(node.Path, "External access", needsWrite ? "Read/Write" : "Read access", observed.Access));
             }
             string expectedType = node.AtomicType?.ToString() ?? node.DataType;
             string observedType = observed.AtomicType?.ToString() ?? observed.DataType;
@@ -70,6 +91,13 @@ internal static class ContractVerification
             if (priorLayout?.TryGetValue(node.Path, out var previous) == true &&
                 !string.Equals(previous, observed.NativeLayout, StringComparison.Ordinal))
                 findings.Add(new(node.Path, "Native layout", previous, observed.NativeLayout ?? "Unavailable", observed.NativeLayout is null));
+        }
+
+        if (export is not null)
+        {
+            findings.Add(new("$contract", "Live metadata", "Controller layout and permissions",
+                "L5X describes the saved project. Use the live check for native layout.", Unverified: true));
+            return new(requested.Length, findings, null) { Export = export };
         }
 
         if (layout.Count > 0 && priorLayout is null)

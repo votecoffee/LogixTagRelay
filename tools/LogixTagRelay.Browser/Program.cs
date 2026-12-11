@@ -50,6 +50,19 @@ app.MapPost("/api/verify-contract", async (VerifyContractRequest request, Cancel
         .BrowseSelectedAsync(ContractVerification.RequestedPaths(config), cancellationToken);
     return Results.Json(ContractVerification.Compare(config, project.Catalog, live, request.Baseline));
 });
+app.MapPost("/api/verify-export", async (HttpRequest request, CancellationToken cancellationToken) =>
+{
+    var form = await request.ReadFormAsync(cancellationToken);
+    var file = form.Files.GetFile("file") ?? throw new ArgumentException("Choose a PLC L5X export to compare.");
+    var project = ContractProject.FromJson(form["project"].ToString());
+    if (project.Catalog is null || project.SourceL5x is not null)
+        throw new ArgumentException("Open the contract with its embedded catalog before verifying it.");
+    var config = project.Generate().Configuration;
+    using var source = file.OpenReadStream();
+    var hash = Convert.ToHexString(await SHA256.HashDataAsync(source, cancellationToken));
+    using var input = file.OpenReadStream();
+    return Results.Json(ContractVerification.CompareExport(config, project.Catalog, L5xCatalog.Read(input), hash));
+});
 app.MapGet("/api/image-layout", () => Results.Json(new
 {
     headerBytes = ImplicitImage.HeaderBytes,
