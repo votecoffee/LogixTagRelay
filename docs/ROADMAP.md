@@ -4,6 +4,8 @@
 
 1. **Repeatable bench validation.** The [bench manifest and runner](BENCH_VALIDATION.md)
    cover dirty-member writes and readback, DINT ACK/NACK, and implicit reconnect.
+   The runner can export a [Motion bench kit](BENCH_VALIDATION.md#export-the-motion-bench-kit)
+   with the matched routine, AOI, configs, and file hashes.
    Controller and Studio 5000 acceptance remain separate evidence.
 2. **Read-only contract verification.** The [Contract Editor check](CONTRACT_PROJECTS.md#verify-against-the-plc)
    compares the selection with fresh controller metadata and can use a

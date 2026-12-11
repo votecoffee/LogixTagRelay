@@ -298,7 +298,8 @@ if (args.Length == 2 && args[0] == "--generate-bidirectional")
 }
 if (args.Length == 2 && args[0] == "--generate-emulation")
 {
-    using var motionStream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Motion.L5X"));
+    var fixturePath = Path.Combine(AppContext.BaseDirectory, "Motion.L5X");
+    using var motionStream = File.OpenRead(fixturePath);
     var motionCatalog = L5xCatalog.Read(motionStream);
     var motionSelections = new TagSelection[] { new("Motion.CommandPosition", Direction.AppToPlc), new("Motion.ActualPosition", Direction.PlcToApp),
         new("Motion.InPosition", Direction.PlcToApp), new("Motion.Speed", Direction.PlcToApp) };
@@ -308,6 +309,11 @@ if (args.Length == 2 && args[0] == "--generate-emulation")
     await File.WriteAllTextAsync(Path.Combine(args[1], "GeneratedTags.g.cs"), motion.ModelCs, new UTF8Encoding(false));
     await File.WriteAllTextAsync(Path.Combine(args[1], "logixrelay.json"), motion.Configuration.ToJson(), new UTF8Encoding(false));
     await File.WriteAllTextAsync(Path.Combine(args[1], "logixrelay-triggered.json"), motionTriggered.Configuration.ToJson(), new UTF8Encoding(false));
+    await File.WriteAllTextAsync(Path.Combine(args[1], "RelayRoutine.L5X"), motion.RoutineL5x, new UTF8Encoding(false));
+    await File.WriteAllTextAsync(Path.Combine(args[1], "LTR_SintMerge.L5X"), motion.MergeAoiL5x, new UTF8Encoding(false));
+    await File.WriteAllTextAsync(Path.Combine(args[1], "LTR_SintMerge.st"), motion.MergeStructuredText, new UTF8Encoding(false));
+    await File.WriteAllTextAsync(Path.Combine(args[1], "ModuleSetup.txt"), motion.ModuleInstructions, new UTF8Encoding(false));
+    File.Copy(fixturePath, Path.Combine(args[1], "Motion.L5X"), overwrite: true);
 }
 if (args.Length == 2 && args[0] == "--generate-extended")
 {

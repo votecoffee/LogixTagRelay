@@ -21,6 +21,20 @@ port. It writes `bench-receipt.json` and the suite logs under
 commit and working-tree state, and the exit code for each suite. Controller
 and Studio 5000 results start as `not-run`.
 
+## Export the Motion bench kit
+
+```powershell
+./scripts/verify-bench.ps1 -ExportMotionKit
+```
+
+After the six cases pass, this also writes `motion-kit.zip` alongside the
+receipt. It contains the generated Motion model, timed and triggered configs,
+routine, merge AOI, module settings, and fixture instructions. The runner
+checks that the generated config pair matches the Motion fixture and records
+the archive and member hashes in `bench-receipt.json`. This kit covers the five
+Motion cases. Use the [bidirectional sample](../samples/BidirectionalDemo)
+for `dirty-member`.
+
 ## Run the corresponding controller cases
 
 Use an approved bench controller and dedicated fixture tags. Confirm the exact
@@ -30,7 +44,7 @@ local receipt.
 
 | Case | Controller procedure |
 | --- | --- |
-| `explicit-motion` | Import the motion fixture. Arrange bench logic or a manual input to mirror command 3 to actual position and set InPosition. Read back both fields through the contract. |
+| `explicit-motion` | Create the tag declarations from the Motion catalog in the bench project. Arrange bench logic or a manual input to mirror command 3 to actual position and set InPosition. Read back both fields through the contract. |
 | `dirty-member` | Use the bidirectional fixture and grouped UDT configuration. Set `Machine.Setpoint` to 25 and independently set `Machine.Counts[2]` to 99 on the PLC. Confirm only the setpoint was written and both values read back correctly. |
 | `trigger-ack` | Load the triggered motion configuration. Hold a nonzero request until handled. Confirm the data is updated before the positive response and exact handled mirror. |
 | `trigger-nack` | On the same trigger fixture, use a reviewed bench-only failure that leaves the response and handled tags reachable. Trigger request 7 and check response -7, handled 7, and one attempt for the held request. |
