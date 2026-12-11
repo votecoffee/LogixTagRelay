@@ -17,5 +17,7 @@ any further command. Use the operator's approved commissioning process
 for imports, module edits, and deliberate interruptions.
 
 Keep unredacted receipts and captures under ignored `.local/validation/`.
-Record emulator, Studio 5000, and native controller results separately.
-A skipped case stays `not-run`.
+Use [the bench reviewer](../../../docs/BENCH_VALIDATION.md#record-and-review-acceptance)
+to initialize and review hardware results against the offline receipt.
+Record emulator, Studio 5000, and native controller results separately. A
+skipped case stays `not-run`.

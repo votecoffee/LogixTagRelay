@@ -57,3 +57,32 @@ case record `pass`, `fail`, `blocked`, or `not-run`, evidence paths, readback,
 and restore status. Record Studio 5000 import and re-export separately.
 The full [native acceptance checklist](VALIDATION.md#required-nativecontroller-acceptance)
 includes connection sizing, watchdog, timing and mode changes.
+
+## Record and review acceptance
+
+Set `$bench` to the local output directory for the run you want to qualify.
+Keep the bench receipt, the Motion archive if present, and your evidence in
+that directory under `.local/validation/`.
+
+```powershell
+$bench = '.local/validation/motion-bench-kit'
+./scripts/review-bench.ps1 -BenchDirectory $bench -Initialize
+```
+
+Open the generated `hardware-results.json` and fill in the target details.
+Mark each Studio 5000 and controller result as `pass`, `fail`, `blocked`,
+or `not-run`. For completed attempts, describe the observed behavior and add
+paths to the supporting files relative to `$bench`, such as
+`evidence/implicit-reconnect.txt`. For controller attempts, also record the
+readback or restore outcome, including any unresolved state. Use `observed`
+to explain blockers. Initialization leaves existing results intact.
+
+```powershell
+./scripts/review-bench.ps1 -BenchDirectory $bench |
+  Set-Content -LiteralPath (Join-Path $bench 'hardware-review.md') -Encoding utf8
+```
+
+The reviewer checks the results against the original receipt hash and checks
+the Motion ZIP if present. The report shows offline, controller, and Studio
+5000 results in separate columns or sections. It records the SHA-256 of each
+referenced evidence file. Review the observations before accepting a result.

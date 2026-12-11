@@ -6,7 +6,8 @@
    cover dirty-member writes and readback, DINT ACK/NACK, and implicit reconnect.
    The runner can export a [Motion bench kit](BENCH_VALIDATION.md#export-the-motion-bench-kit)
    with the matched routine, AOI, configs, and file hashes.
-   Controller and Studio 5000 acceptance remain separate evidence.
+   The [acceptance reviewer](BENCH_VALIDATION.md#record-and-review-acceptance)
+   ties separate controller and Studio 5000 results to the offline receipt.
 2. **Read-only contract verification.** The [Contract Editor check](CONTRACT_PROJECTS.md#verify-against-the-plc)
    compares the selection with fresh controller metadata and can use a
    known-good live layout to detect changes that preserve total byte count.
