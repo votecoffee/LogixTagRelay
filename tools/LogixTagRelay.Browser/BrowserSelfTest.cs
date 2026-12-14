@@ -14,7 +14,8 @@ sealed class BrowserSelfTest(IServer server, IHostApplicationLifetime lifetime) 
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var registration = lifetime.ApplicationStarted.Register(() => started.TrySetResult()); await started.Task.WaitAsync(stoppingToken);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)); var ct = timeout.Token;
+        // The interface download can spend up to 60 seconds compiling its generated project.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90)); var ct = timeout.Token;
         int count = 0;
         void Check(bool ok, string name) { if (!ok) throw new Exception(name); count++; Console.WriteLine("PASS browser HTTP " + name); }
         try
